@@ -1,0 +1,362 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Add a craft · Indigenous Crafts Platform</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya:wght@500;700&family=Alegreya+Sans:ital,wght@0,400;0,600;1,400&display=swap">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css">
+  <link rel="stylesheet" href="/css/style.css?v=3">
+  <script src="/js/config.js"></script>
+  <script src="/js/api.js"></script>
+  <script src="/js/crafts.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3/dist/cdn.min.js"></script>
+</head>
+<!-- Layout follows docs/mockups/add-craft.png (#36). Field hints and examples: #58. -->
+<body class="page-form">
+  <header id="site-header"></header>
+
+  <main class="container" x-data="craftForm()" x-init="init()">
+    <p class="breadcrumb"><a href="/pages/crafts.html">Crafts</a> / New craft</p>
+
+    <div class="page-head">
+      <div>
+        <h1>Add a craft</h1>
+        <p class="intro">Document a traditional craft: what it is, where it comes from and how it is made.
+          Fields marked <span class="req">*</span> are required; everything else can be added later.</p>
+      </div>
+      <button type="button" x-show="state === 'ready'" @click="submit()" :aria-busy="saving" :disabled="saving">Publish craft</button>
+    </div>
+
+    <p x-show="state === 'loading'" aria-busy="true">Loading…</p>
+    <article x-show="state === 'guest'" class="empty">
+      <p>Log in to add a craft.</p>
+      <a href="/pages/login.html" role="button">Log in</a>
+    </article>
+
+    <div class="add-layout" x-show="state === 'ready'">
+      <!-- Left: section list and completeness -->
+      <aside class="add-nav">
+        <p class="nav-title">Sections</p>
+        <ol>
+          <template x-for="(s, i) in sections" :key="s.id">
+            <li><a :href="'#' + s.id" :class="{ active: activeSection === s.id }">
+              <span class="nav-no" x-text="i + 1"></span><span x-text="s.title"></span>
+            </a></li>
+          </template>
+        </ol>
+        <div class="completeness">
+          <div class="completeness-head"><span>Completeness</span><span x-text="completeness() + '%'"></span></div>
+          <div class="bar"><div :style="'width:' + completeness() + '%'"></div></div>
+        </div>
+      </aside>
+
+      <form @submit.prevent="submit" novalidate>
+        <!-- 1. Basics -->
+        <section class="form-card" id="basics">
+          <h2>1. Basics</h2>
+          <p class="card-intro">The name people know it by, and a short story of the craft.</p>
+          <div class="grid">
+            <label>Craft name <span class="req">*</span>
+              <input type="text" x-model="f.name" maxlength="120" placeholder="e.g. Paper marbling" @input="delete fieldErrors.name"
+                     :aria-invalid="err('name') ? 'true' : null">
+              <small class="field-error" x-show="err('name')" x-text="err('name')"></small>
+            </label>
+            <label>Local name
+              <input type="text" x-model="f.localName" maxlength="120" placeholder="e.g. Ebru">
+            </label>
+          </div>
+
+          <label>Other names</label>
+          <div class="chip-input" @click="$refs.altInput.focus()">
+            <template x-for="(n, i) in f.altNames" :key="n">
+              <span class="chip"><span x-text="n"></span>
+                <button type="button" class="chip-remove" @click.stop="f.altNames.splice(i, 1)" :aria-label="'Remove ' + n">×</button></span>
+            </template>
+            <input x-ref="altInput" type="text" x-model="altInput" placeholder="Type a name and press Enter"
+                   @keydown.enter.prevent="addAltName()" @keydown.comma.prevent="addAltName()" @blur="addAltName()">
+          </div>
+
+          <label class="spaced">Description <span class="req">*</span>
+            <textarea x-model="f.description" rows="3" maxlength="2000" @input="delete fieldErrors.description"
+                      placeholder="The art of floating colors on a thickened water bath and transferring the pattern onto paper."
+                      :aria-invalid="err('description') ? 'true' : null"></textarea>
+            <small class="field-help">What it is and why it matters to the community. <span x-text="f.description.length + ' / 2000'"></span></small>
+            <small class="field-error" x-show="err('description')" x-text="err('description')"></small>
+          </label>
+
+          <label>Cultural relevance
+            <textarea x-model="f.culturalRelevance" rows="3" placeholder="Rituals, uses in daily life, meaning of motifs…"></textarea>
+          </label>
+        </section>
+
+        <!-- 2. Classification -->
+        <section class="form-card" id="classification">
+          <h2>2. Classification</h2>
+          <p class="card-intro">Pick terms from the shared vocabulary so the craft can be searched and compared.</p>
+
+          <div class="grid">
+            <div>
+              <label>Category <span class="req">*</span></label>
+              <button type="button" class="select-like" @click="browserOpen = !browserOpen"
+                      :aria-expanded="browserOpen" :aria-invalid="err('categoryIds') ? 'true' : null">
+                <span x-text="categoryText()"></span>
+              </button>
+              <small class="field-error" x-show="err('categoryIds')" x-text="err('categoryIds')"></small>
+            </div>
+            <div class="picker-box" @click.outside="parentOpen = false">
+              <label>Kind of <span class="optional">(optional)</span></label>
+              <template x-if="parent">
+                <div class="chip-input"><span class="chip"><span x-text="parent.name"></span>
+                  <button type="button" class="chip-remove" @click="parent = null" aria-label="Remove">×</button></span></div>
+              </template>
+              <input x-show="!parent" type="search" x-model="parentQuery" @focus="parentOpen = true" @input="parentOpen = true"
+                     placeholder="Search an existing craft, e.g. Ebru" autocomplete="off">
+              <ul class="picker-list" x-show="parentOpen && !parent && parentMatches().length">
+                <template x-for="c in parentMatches()" :key="c.id">
+                  <li><button type="button" @click="parent = c; parentOpen = false; parentQuery = ''" x-text="c.name"></button></li>
+                </template>
+              </ul>
+              <small class="field-help">Use for a variant such as Hatip ebrusu → Ebru.</small>
+            </div>
+          </div>
+
+          <!-- Category browser: three columns, like the mockup -->
+          <div class="tree-browser" x-show="browserOpen">
+            <div class="tree-head"><span>Category picker — open a domain, then click a type to choose it</span><span>3 levels</span></div>
+            <div class="tree-cols">
+              <template x-for="(col, level) in columns()" :key="level">
+                <ul class="tree-col">
+                  <template x-for="n in col" :key="n.id">
+                    <li class="tree-row" :class="{ open: path[level] && path[level].id === n.id, chosen: isCategory(n.id) }">
+                      <button type="button" class="tree-pick" @click="clickCategory(n, level)" :aria-pressed="isCategory(n.id)">
+                        <span x-text="n.label + (n.localName && n.localName !== n.label ? ' (' + n.localName.toLocaleLowerCase('tr') + ')' : '')"></span>
+                        <span x-show="isCategory(n.id)" aria-hidden="true"> ✓</span>
+                      </button>
+                      <button type="button" class="tree-open" x-show="n.children.length" @click="openCategory(n, level)"
+                              :aria-label="'Show types of ' + n.label">›</button>
+                    </li>
+                  </template>
+                  <li x-show="col.length === 0" class="tree-empty">No more specific types yet.</li>
+                </ul>
+              </template>
+            </div>
+          </div>
+
+          <!-- Materials, techniques, tools (chip inputs with search) and colors: a 2 x 2 grid -->
+          <div class="two-cols spaced">
+            <template x-for="v in chipVocabs" :key="v.key">
+              <div class="picker-box" @click.outside="q[v.key].open = false">
+                <label :for="'q-' + v.key" x-text="v.title"></label>
+                <div class="chip-input" @click="document.getElementById('q-' + v.key).focus()">
+                  <template x-for="t in sel[v.key]" :key="t.id">
+                    <span class="chip"><span x-text="crafts.termLabel(t)"></span>
+                      <button type="button" class="chip-remove" @click.stop="unpick(v.key, t)" :aria-label="'Remove ' + t.label">×</button></span>
+                  </template>
+                  <input :id="'q-' + v.key" type="text" x-model="q[v.key].text" placeholder="Add…" autocomplete="off"
+                         @focus="q[v.key].open = true" @input="q[v.key].open = true"
+                         @keydown.enter.prevent="enter(v)" @keydown.escape="q[v.key].open = false">
+                </div>
+                <ul class="picker-list" x-show="q[v.key].open && (matches(v).length || canAdd(v))">
+                  <template x-for="o in matches(v)" :key="o.id">
+                    <li><button type="button" @click="pick(v, o)">
+                      <span x-text="o.path"></span>
+                      <small x-show="o.localName && o.localName !== o.label" x-text="o.localName"></small>
+                    </button></li>
+                  </template>
+                  <li x-show="canAdd(v)"><button type="button" class="add-term" @click="addTerm(v)"
+                      x-text="'+ Add “' + q[v.key].text.trim() + '” as a new term'"></button></li>
+                </ul>
+                <small class="field-help" x-text="v.hint"></small>
+                <small class="field-error" x-show="q[v.key].error" x-text="q[v.key].error"></small>
+              </div>
+            </template>
+            <div>
+              <label>Colors</label>
+              <div class="swatches">
+                <template x-for="c in opts.COLOR" :key="c.id">
+                  <button type="button" class="swatch-btn" :style="'background:' + (c.colorHex || '#fff')"
+                          :aria-pressed="isPicked('colorIds', c.id)" :title="crafts.termLabel(c)" :aria-label="c.label"
+                          @click="toggle('colorIds', c)"></button>
+                </template>
+              </div>
+              <small class="field-help" x-text="colorText()"></small>
+            </div>
+          </div>
+
+          <label class="spaced">Tags</label>
+          <div class="chip-input" @click="$refs.tagInput.focus()">
+            <template x-for="(t, i) in f.tags" :key="t">
+              <span class="chip tag"><span x-text="'#' + t"></span>
+                <button type="button" class="chip-remove" @click.stop="f.tags.splice(i, 1)" :aria-label="'Remove ' + t">×</button></span>
+            </template>
+            <input x-ref="tagInput" type="text" x-model="tagInput" placeholder="Type a keyword and press Enter"
+                   @keydown.enter.prevent="addTag()" @keydown.comma.prevent="addTag()" @blur="addTag()">
+          </div>
+          <small class="field-help">Free keywords that help others find this craft. Up to 10 tags.</small>
+        </section>
+
+        <!-- 3. Origin & history -->
+        <section class="form-card" id="origin">
+          <h2>3. Origin &amp; history</h2>
+          <p class="card-intro">Where the tradition comes from and when it emerged.</p>
+
+          <label>Regions</label>
+          <table class="region-table" x-show="sel.regions.length">
+            <thead><tr><th>Region</th><th>Role</th><th></th></tr></thead>
+            <tbody>
+              <template x-for="r in sel.regions" :key="r.id">
+                <tr>
+                  <td x-text="r.path"></td>
+                  <td><select x-model="r.role" class="role-badge" :class="r.role.toLowerCase()" aria-label="Role">
+                    <option value="ORIGIN">Origin</option><option value="PRACTICED">Practiced</option><option value="SPREAD">Spread</option>
+                  </select></td>
+                  <td><button type="button" class="link-btn" @click="unpick('regions', r)">Remove</button></td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+          <div class="picker-box" @click.outside="q.regions.open = false">
+            <input type="search" x-model="q.regions.text" @focus="q.regions.open = true" @input="q.regions.open = true"
+                   placeholder="+ Add region: search, e.g. Anatolia" autocomplete="off" @keydown.enter.prevent="enter(regionVocab)">
+            <ul class="picker-list" x-show="q.regions.open && (matches(regionVocab).length || canAdd(regionVocab))">
+              <template x-for="o in matches(regionVocab)" :key="o.id">
+                <li><button type="button" @click="pick(regionVocab, o)" x-text="o.path"></button></li>
+              </template>
+              <li x-show="canAdd(regionVocab)"><button type="button" class="add-term" @click="addTerm(regionVocab)"
+                  x-text="'+ Add “' + q.regions.text.trim() + '” as a new region'"></button></li>
+            </ul>
+          </div>
+
+          <div class="grid spaced">
+            <label>Period of origin
+              <select x-model.number="periodId">
+                <option value="">—</option>
+                <template x-for="p in opts.PERIOD" :key="p.id">
+                  <option :value="p.id" x-text="p.path"></option>
+                </template>
+              </select>
+            </label>
+            <label>Heritage recognition
+              <input type="text" x-model="f.heritageRecognition" maxlength="200" placeholder="e.g. UNESCO Representative List, 2014">
+            </label>
+          </div>
+
+          <label>History
+            <textarea x-model="f.history" rows="3" placeholder="How the craft developed, who practiced it, how it reached the present day…"></textarea>
+          </label>
+        </section>
+
+        <!-- 4. Production -->
+        <section class="form-card" id="production">
+          <h2>4. Production</h2>
+          <p class="card-intro">How it is made, step by step.</p>
+
+          <template x-for="(s, i) in f.steps" :key="i">
+            <div class="step-card">
+              <span class="step-no" x-text="i + 1"></span>
+              <textarea rows="2" x-model="f.steps[i]" :aria-label="'Step ' + (i + 1)"
+                        :placeholder="i === 0 ? 'e.g. Thicken water with gum tragacanth in the trough and let it rest overnight.' : 'Next step…'"></textarea>
+              <button type="button" class="link-btn" x-show="f.steps.length > 1" @click="f.steps.splice(i, 1)"
+                      :aria-label="'Remove step ' + (i + 1)">Remove</button>
+            </div>
+          </template>
+          <button type="button" class="secondary outline small-btn" @click="f.steps.push('')">+ Add step</button>
+
+          <div class="dimensions-box">
+            <p class="box-title">Typical dimensions <span class="optional">(optional)</span></p>
+            <small class="field-help">The usual size of a piece. Enter a range when sizes vary. Choose 3D object to add depth.</small>
+            <div class="segments-row">
+              <div><span class="seg-label">Shape</span>
+                <div class="segmented">
+                  <button type="button" :aria-pressed="f.shape === 'FLAT'" @click="f.shape = 'FLAT'">Flat (2D)</button>
+                  <button type="button" :aria-pressed="f.shape === 'OBJECT_3D'" @click="f.shape = 'OBJECT_3D'">3D object</button>
+                </div></div>
+              <div><span class="seg-label">Length unit</span>
+                <div class="segmented">
+                  <template x-for="u in ['MM', 'CM', 'M', 'IN']" :key="u">
+                    <button type="button" :aria-pressed="f.lengthUnit === u" @click="f.lengthUnit = u" x-text="u.toLowerCase()"></button>
+                  </template>
+                </div></div>
+              <div><span class="seg-label">Weight unit</span>
+                <div class="segmented">
+                  <template x-for="u in ['G', 'KG', 'LB']" :key="u">
+                    <button type="button" :aria-pressed="f.weightUnit === u" @click="f.weightUnit = u" x-text="u.toLowerCase()"></button>
+                  </template>
+                </div></div>
+            </div>
+            <small class="field-error" x-show="err('lengthUnit') || err('weightUnit') || err('dimensions')"
+                   x-text="err('lengthUnit') || err('weightUnit') || err('dimensions')"></small>
+            <table class="dimensions">
+              <thead><tr><th>Dimension</th>
+                <th x-text="'From (' + f.lengthUnit.toLowerCase() + ')'"></th>
+                <th x-text="'To (' + f.lengthUnit.toLowerCase() + ')'"></th></tr></thead>
+              <tbody>
+                <template x-for="d in f.dimensions" :key="d.type">
+                  <tr :class="{ disabled: d.type === 'DEPTH' && f.shape === 'FLAT' }">
+                    <th>
+                      <span x-text="d.label"></span>
+                      <span class="badge" x-show="d.type === 'DEPTH'">3D only</span>
+                      <span class="optional" x-show="d.note" x-text="d.type === 'WEIGHT' ? '(in ' + f.weightUnit.toLowerCase() + ')' : d.note"></span>
+                    </th>
+                    <td><input type="number" min="0" step="0.01" x-model="d.from" placeholder="—"
+                               :disabled="d.type === 'DEPTH' && f.shape === 'FLAT'" :aria-label="d.label + ' from'"></td>
+                    <td><input type="number" min="0" step="0.01" x-model="d.to" placeholder="—"
+                               :disabled="d.type === 'DEPTH' && f.shape === 'FLAT'" :aria-label="d.label + ' to'"></td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
+            <label>Note on size
+              <input type="text" x-model="f.sizeNote" maxlength="200" placeholder="e.g. Size depends on the size of the loom.">
+            </label>
+          </div>
+
+          <div class="grid">
+            <label>Transmission
+              <input type="text" x-model="f.transmission" placeholder="e.g. master–apprentice, at least two years">
+            </label>
+            <span></span>
+          </div>
+          <label>Dyes and paints
+            <textarea x-model="f.dyeMaking" rows="2" placeholder="How the colors are made, e.g. earth pigments ground with water and ox gall."></textarea>
+          </label>
+          <label>Distinctive features
+            <textarea x-model="f.distinctiveFeatures" rows="3" placeholder="What makes this craft recognizable?"></textarea>
+          </label>
+        </section>
+
+        <!-- 5 and 6 come with photo upload (#35) and the map (#39). -->
+        <section class="form-card" id="photos">
+          <h2>5. Photos &amp; places</h2>
+          <p class="card-intro">Show the craft, and mark where it can be seen, bought or learned.</p>
+          <div class="coming">Photo upload and map locations are coming in the next update.
+            You can add them by editing the craft later.</div>
+        </section>
+
+        <section class="form-card" id="sources">
+          <h2>6. Sources</h2>
+          <p class="card-intro">Where the information comes from, so others can check it.</p>
+          <div class="coming">Sources are coming in the next update.</div>
+        </section>
+
+        <!-- Bottom bar -->
+        <div class="submit-bar">
+          <span x-text="requiredText()" :class="{ 'field-error': missing().length }"></span>
+          <p class="field-error" x-show="error" x-text="error"></p>
+          <div class="submit-actions">
+            <a href="/pages/crafts.html" class="link-btn">Cancel</a>
+            <button type="submit" :aria-busy="saving" :disabled="saving">Publish craft</button>
+          </div>
+        </div>
+      </form>
+    </div>
+
+  </main>
+
+  <footer id="site-footer"></footer>
+  <script src="/js/layout.js"></script>
+  <script src="/js/add-craft.js"></script>
+</body>
+</html>

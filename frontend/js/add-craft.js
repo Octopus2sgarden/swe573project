@@ -1,0 +1,303 @@
+// Add-a-craft form (#36, #58). Layout: docs/mockups/add-craft.png.
+// Sends POST /api/crafts; vocabulary terms come from the term API (#55).
+
+// The term API returns trees; pickers need a flat list with the path ("Ceramics › Çini").
+function flattenTerms(nodes, parents = []) {
+  return nodes.flatMap((n) => {
+    const path = [...parents, n.label];
+    const item = { id: n.id, label: n.label, localName: n.localName, altLabels: n.altLabels || [],
+                   colorHex: n.colorHex, path: path.join(" › ") };
+    return [item, ...flattenTerms(n.children || [], path)];
+  });
+}
+
+// Lowercase without accents, so "cini" finds "Çini" and "istanbul" finds "İstanbul".
+function norm(text) {
+  return (text || "").toLocaleLowerCase("tr").normalize("NFD").replace(/\p{M}/gu, "").replace(/ı/g, "i");
+}
+
+function craftForm() {
+  const chipVocabs = [
+    { key: "materialIds",  vocab: "MATERIAL",  title: "Materials",  hint: "What is it made of? e.g. gum tragacanth, ox gall" },
+    { key: "techniqueIds", vocab: "TECHNIQUE", title: "Techniques", hint: "How is it made? e.g. sprinkling colors, combing" },
+    { key: "toolIds",      vocab: "TOOL",      title: "Tools",      hint: "With what? e.g. marbling trough, horsehair brush" },
+  ];
+  const regionVocab = { key: "regions", vocab: "REGION", role: true };
+  const searchKeys = [...chipVocabs.map((v) => v.key), "regions"];
+
+  return {
+    state: "loading",
+    sections: [
+      { id: "basics", title: "Basics" },
+      { id: "classification", title: "Classification" },
+      { id: "origin", title: "Origin & history" },
+      { id: "production", title: "Production" },
+      { id: "photos", title: "Photos & places" },
+      { id: "sources", title: "Sources" },
+    ],
+    activeSection: "basics",
+
+    chipVocabs,
+    regionVocab,
+    opts: { CATEGORY: [], MATERIAL: [], TECHNIQUE: [], TOOL: [], COLOR: [], REGION: [], PERIOD: [] },
+    categoryTree: [],
+    path: [],                // open nodes in the category browser, one per column
+    browserOpen: true,
+
+    sel: { categoryIds: [], materialIds: [], techniqueIds: [], toolIds: [], colorIds: [], regions: [] },
+    q: Object.fromEntries(searchKeys.map((k) => [k, { text: "", open: false, error: "" }])),
+
+    allCrafts: [], parent: null, parentQuery: "", parentOpen: false,
+    periodId: "",
+    altInput: "", tagInput: "",
+
+    f: {
+      name: "", localName: "", altNames: [], description: "", culturalRelevance: "",
+      history: "", heritageRecognition: "",
+      steps: [""], transmission: "", dyeMaking: "", distinctiveFeatures: "",
+      shape: "", lengthUnit: "CM", weightUnit: "G", sizeNote: "",
+      dimensions: [
+        { type: "WIDTH", label: "Width" },
+        { type: "HEIGHT", label: "Height / length" },
+        { type: "DEPTH", label: "Depth" },
+        { type: "DIAMETER", label: "Diameter", note: "(round pieces)" },
+        { type: "WEIGHT", label: "Weight", note: "(in g)" },
+      ].map((d) => ({ ...d, from: "", to: "" })),
+      tags: [],
+    },
+    fieldErrors: {},
+    error: "",
+    saving: false,
+
+    async init() {
+      const user = await window.currentUser;
+      if (!user) { this.state = "guest"; return; }
+      this.state = "ready";
+
+      const endpoints = { CATEGORY: "/categories", MATERIAL: "/materials", TECHNIQUE: "/techniques",
+                          TOOL: "/tools", COLOR: "/colors", REGION: "/regions", PERIOD: "/periods" };
+      await Promise.all(Object.entries(endpoints).map(async ([vocab, url]) => {
+        const r = await api.get(url);
+        if (!r.ok) return;
+        this.opts[vocab] = flattenTerms(r.body);
+        if (vocab === "CATEGORY") this.categoryTree = r.body;
+      }));
+      // For "Kind of": the existing crafts (enough for now; a search endpoint comes with #43).
+      const r = await api.get("/crafts?size=50");
+      this.allCrafts = r.ok ? r.body.items : [];
+
+      // Highlight the section in the left list while scrolling.
+      window.addEventListener("scroll", () => {
+        const visible = this.sections.filter((s) => {
+          const el = document.getElementById(s.id);
+          return el && el.getBoundingClientRect().top < 160;
+        });
+        if (visible.length) this.activeSection = visible[visible.length - 1].id;
+      }, { passive: true });
+    },
+
+    err(field) { return this.fieldErrors[field]; },
+
+    // ---- category browser ----
+    columns() {
+      const cols = [this.categoryTree];
+      this.path.forEach((n) => cols.push(n.children || []));
+      return cols.slice(0, 3);
+    },
+    openCategory(n, level) {
+      this.path = [...this.path.slice(0, level), n];
+    },
+    // Top level (Ceramics, Textiles, ...) is too broad for a craft: it only opens.
+    // Deeper terms are chosen with a click, and open too if they have types below them.
+    clickCategory(n, level) {
+      if (level > 0) this.toggle("categoryIds", this.opts.CATEGORY.find((o) => o.id === n.id) || n);
+      if (n.children && n.children.length) this.openCategory(n, level);
+    },
+    isCategory(id) { return this.isPicked("categoryIds", id); },
+    categoryText() {
+      const chosen = this.sel.categoryIds;
+      return chosen.length ? chosen.map((c) => c.path).join(", ") : "Choose a category below";
+    },
+
+    // ---- generic term selection ----
+    isPicked(key, id) { return this.sel[key].some((t) => t.id === id); },
+    toggle(key, term) {
+      if (this.isPicked(key, term.id)) this.sel[key] = this.sel[key].filter((t) => t.id !== term.id);
+      else this.sel[key].push({ ...term });
+      if (key === "categoryIds") delete this.fieldErrors.categoryIds;
+    },
+    unpick(key, term) { this.sel[key] = this.sel[key].filter((t) => t.id !== term.id); },
+    colorText() {
+      const c = this.sel.colorIds;
+      return c.length ? `${c.length} selected: ${c.map((x) => x.label).join(", ")}` : "Click the colors you see in the craft.";
+    },
+
+    // ---- search pickers (materials, techniques, tools, regions) ----
+    matches(v) {
+      const s = this.q[v.key];
+      const text = norm(s.text.trim());
+      return this.opts[v.vocab]
+        .filter((o) => !this.isPicked(v.key, o.id))
+        .filter((o) => !text || norm(o.path).includes(text) || norm(o.localName).includes(text)
+                       || o.altLabels.some((a) => norm(a).includes(text)))
+        .slice(0, 30);
+    },
+    pick(v, o) {
+      this.sel[v.key].push({ ...o, role: v.role ? "ORIGIN" : null });
+      Object.assign(this.q[v.key], { text: "", open: false, error: "" });
+    },
+    // Offer "add new term" only when no term has exactly this name.
+    canAdd(v) {
+      const text = norm(this.q[v.key].text.trim());
+      return text.length >= 2 && !this.opts[v.vocab].some((o) => norm(o.label) === text || norm(o.localName) === text);
+    },
+    enter(v) {
+      const first = this.matches(v)[0];
+      if (first && this.q[v.key].text.trim()) this.pick(v, first);
+      else if (this.canAdd(v)) this.addTerm(v);
+    },
+    async addTerm(v) {
+      const s = this.q[v.key];
+      const r = await api.post("/terms", { vocabulary: v.vocab, label: s.text.trim() });
+      if (r.status === 201) {
+        const term = { id: r.body.id, label: r.body.label, localName: r.body.localName,
+                       altLabels: [], colorHex: r.body.colorHex, path: r.body.label };
+        this.opts[v.vocab].push(term);
+        this.pick(v, term);
+      } else if (r.status === 409) {
+        // It exists already (maybe written differently): use the existing term.
+        const existing = this.opts[v.vocab].find((o) => o.id === r.body.existingId);
+        if (existing) this.pick(v, existing);
+        else s.error = "This term already exists. Reload the page to see it.";
+      } else if (r.status === 401) {
+        window.location.href = "/pages/login.html";
+      } else {
+        s.error = (r.body && r.body.detail) || "The term could not be added.";
+      }
+    },
+
+    // ---- "Kind of" (parent craft) ----
+    parentMatches() {
+      const text = norm(this.parentQuery.trim());
+      return this.allCrafts.filter((c) => !text || norm(c.name).includes(text) || norm(c.localName).includes(text)).slice(0, 10);
+    },
+
+    // ---- free-text chips ----
+    addAltName() {
+      const name = this.altInput.trim();
+      if (name && !this.f.altNames.includes(name)) this.f.altNames.push(name);
+      this.altInput = "";
+    },
+    addTag() {
+      const tag = this.tagInput.trim().replace(/^#/, "").toLocaleLowerCase("tr");
+      if (tag && !this.f.tags.includes(tag) && this.f.tags.length < 10) this.f.tags.push(tag);
+      this.tagInput = "";
+    },
+
+    // ---- completeness and required fields ----
+    missing() {
+      const m = [];
+      if (!this.f.name.trim()) m.push("name");
+      if (!this.f.description.trim()) m.push("description");
+      if (!this.sel.categoryIds.length) m.push("category");
+      return m;
+    },
+    requiredText() {
+      const m = this.missing();
+      return m.length ? `Still required: ${m.join(", ")}.` : "Required fields complete: name, description, category.";
+    },
+    completeness() {
+      const filled = [
+        this.f.name.trim(), this.f.description.trim(), this.sel.categoryIds.length, this.f.culturalRelevance.trim(),
+        this.sel.materialIds.length, this.sel.techniqueIds.length, this.sel.regions.length, this.periodId,
+        this.f.history.trim(), this.f.steps.some((s) => s.trim()), this.f.dimensions.some((d) => d.from !== ""),
+        this.f.distinctiveFeatures.trim(), this.f.tags.length, this.f.transmission.trim(),
+      ];
+      return Math.round((filled.filter(Boolean).length / filled.length) * 100);
+    },
+
+    // ---- submit ----
+    payload() {
+      const orNull = (x) => (x && String(x).trim() ? String(x).trim() : null);
+      const ids = (key) => this.sel[key].map((t) => t.id);
+      const flat = this.f.shape === "FLAT";
+      const dimensions = this.f.dimensions
+        .filter((d) => d.from !== "" && d.from !== null && !(flat && d.type === "DEPTH"))
+        .map((d) => ({ type: d.type, valueFrom: Number(d.from),
+                       valueTo: d.to === "" || d.to === null ? null : Number(d.to) }));
+      const hasLength = dimensions.some((d) => d.type !== "WEIGHT");
+      const hasWeight = dimensions.some((d) => d.type === "WEIGHT");
+      return {
+        name: this.f.name.trim(),
+        localName: orNull(this.f.localName),
+        altNames: this.f.altNames,
+        description: this.f.description.trim(),
+        culturalRelevance: orNull(this.f.culturalRelevance),
+        history: orNull(this.f.history),
+        heritageRecognition: orNull(this.f.heritageRecognition),
+        distinctiveFeatures: orNull(this.f.distinctiveFeatures),
+        transmission: orNull(this.f.transmission),
+        dyeMaking: orNull(this.f.dyeMaking),
+        parentCraftId: this.parent ? this.parent.id : null,
+        shape: orNull(this.f.shape),
+        // Units only when there are numbers to go with them.
+        lengthUnit: hasLength ? this.f.lengthUnit : null,
+        weightUnit: hasWeight ? this.f.weightUnit : null,
+        sizeNote: orNull(this.f.sizeNote),
+        dimensions,
+        steps: this.f.steps.map((s) => s.trim()).filter(Boolean),
+        categoryIds: ids("categoryIds"),
+        materialIds: ids("materialIds"),
+        techniqueIds: ids("techniqueIds"),
+        toolIds: ids("toolIds"),
+        colorIds: ids("colorIds"),
+        periodIds: this.periodId ? [Number(this.periodId)] : [],
+        regions: this.sel.regions.map((t) => ({ termId: t.id, role: t.role })),
+        tags: this.f.tags,
+      };
+    },
+
+    async submit() {
+      this.error = "";
+      this.fieldErrors = {};
+      const m = this.missing();
+      if (m.length) {
+        if (m.includes("name")) this.fieldErrors.name = "Enter the craft's name.";
+        if (m.includes("description")) this.fieldErrors.description = "Write a short description.";
+        if (m.includes("category")) this.fieldErrors.categoryIds = "Choose at least one category.";
+        this.scrollToError();
+        return;
+      }
+
+      this.saving = true;
+      const r = await api.post("/crafts", this.payload());
+      this.saving = false;
+
+      if (r.status === 201) {
+        window.location.href = "/pages/craft.html?id=" + r.body.id;
+      } else if (r.status === 401) {
+        window.location.href = "/pages/login.html";
+      } else if (r.status === 400 && r.body) {
+        // Two shapes: annotation errors { errors: { field: msg } } or a rule error { field, detail }.
+        if (r.body.errors) {
+          for (const [field, msg] of Object.entries(r.body.errors)) {
+            this.fieldErrors[field.split(/[.[]/)[0]] = msg;   // "dimensions[0].valueFrom" -> "dimensions"
+          }
+        } else if (r.body.field) {
+          this.fieldErrors[r.body.field] = r.body.detail;
+        }
+        this.error = "Some fields need a fix.";
+        this.scrollToError();
+      } else {
+        this.error = "The craft could not be saved. Try again in a moment.";
+      }
+    },
+
+    scrollToError() {
+      this.$nextTick(() => {
+        const el = document.querySelector("[aria-invalid='true']");
+        if (el) { el.scrollIntoView({ block: "center" }); el.focus(); }
+      });
+    },
+  };
+}
