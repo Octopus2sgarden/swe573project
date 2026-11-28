@@ -1,0 +1,44 @@
+# Production overrides for the demo server (#66).
+# Run on the server with:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+#
+# Differences from local development:
+# - Only Caddy is reachable from the internet (ports 80 and 443).
+#   The database, backend and Nginx get no public ports.
+# - Caddy gets a free HTTPS certificate for DOMAIN automatically (Let's Encrypt).
+# - The login cookie is marked Secure (sent only over HTTPS).
+# - Containers restart by themselves after a crash or a server reboot.
+
+services:
+  db:
+    ports: !reset []
+    restart: unless-stopped
+
+  backend:
+    ports: !reset []
+    environment:
+      COOKIE_SECURE: "true"
+    restart: unless-stopped
+
+  frontend:
+    ports: !reset []
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:?DOMAIN is not set in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - frontend
+    restart: unless-stopped
+
+volumes:
+  caddy-data:
+  caddy-config:

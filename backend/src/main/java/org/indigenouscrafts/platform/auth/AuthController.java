@@ -20,6 +20,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.http.HttpHeaders;
+import org.springframework.beans.factory.annotation.Value;
 
 
 @RestController
@@ -32,12 +33,17 @@ public class AuthController {
     private final RegistrationService registrationService;
     private final LoginService loginService;
     private final UserService userService;
+    // true on the HTTPS server (COOKIE_SECURE=true), false locally on plain http.
+    private final boolean cookieSecure;
 
     public AuthController(RegistrationService registrationService, LoginService loginService,
-                          UserService userService) {
+                          UserService userService,
+                          @Value("${app.cookie.secure}") boolean cookieSecure) {
         this.registrationService = registrationService;
         this.loginService = loginService;
         this.userService = userService;
+        this.cookieSecure = cookieSecure;
+        
     }
 
     @PostMapping("/register")
@@ -75,10 +81,10 @@ public class AuthController {
     // One place builds the cookie, so login and logout always use the same name and path.
     // If the path differed, the browser would treat them as two different cookies
     // and logout would not remove the login cookie.
-    private static ResponseCookie authCookie(String value, long maxAgeSeconds) {
+    private ResponseCookie authCookie(String value, long maxAgeSeconds) {
         return ResponseCookie.from(AUTH_COOKIE, value)
                 .httpOnly(true)       // JavaScript cannot read it (protects against XSS token theft)
-                .secure(false)        // TODO: true after HTTPS deployment (M6)
+                .secure(cookieSecure) // Secure = only sent over HTTPS (on the server)
                 .sameSite("Strict")   // not sent on requests coming from other sites
                 .path("/api")         // only sent to the API, not to static pages
                 .maxAge(maxAgeSeconds)

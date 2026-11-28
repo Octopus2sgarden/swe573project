@@ -26,3 +26,7 @@ app:
     # Base64-encoded HMAC key, at least 32 bytes. Comes from .env, never committed.
     secret: ${JWT_SECRET}
     ttl: 1h
+  cookie:
+    # Secure cookies are only sent over HTTPS. Local development uses http, so false;
+    # docker-compose.prod.yml sets COOKIE_SECURE=true on the server.
+    secure: ${COOKIE_SECURE:false}
