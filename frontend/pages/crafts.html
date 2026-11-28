@@ -1,24 +1,71 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Crafts · Indigenous Crafts Platform</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya:wght@500;700&family=Alegreya+Sans:ital,wght@0,400;0,600;1,400&display=swap">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css">
-  <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/style.css?v=2">
   <script src="/js/config.js"></script>
   <script src="/js/api.js"></script>
+  <script src="/js/crafts.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3/dist/cdn.min.js"></script>
 </head>
 <body>
   <header id="site-header"></header>
 
-  <main class="container">
+  <main class="container" x-data="craftList()" x-init="load(0)">
     <h1>Crafts</h1>
-    <p>The list of crafts will be added in M3 (#37).</p>
+    <p x-show="state === 'done'" x-text="total === 1 ? '1 craft documented so far.' : total + ' crafts documented so far.'"></p>
+
+    <p x-show="state === 'loading'" aria-busy="true">Loading crafts…</p>
+    <p x-show="state === 'error'" class="status-down">Crafts could not be loaded. Try again in a moment.</p>
+    <p x-show="state === 'done' && items.length === 0" class="empty">No crafts yet. Log in and add the first one.</p>
+
+    <div class="craft-grid">
+      <template x-for="c in items" :key="c.id">
+        <a class="craft-card" :href="'/pages/craft.html?id=' + c.id">
+          <span class="category" x-text="c.categories.join(', ')"></span>
+          <h3 x-text="c.name"></h3>
+          <span class="local-name" x-show="c.localName && c.localName !== c.name" x-text="c.localName"></span>
+          <p x-text="c.excerpt"></p>
+          <span class="byline" x-text="'Added by ' + c.author + ' on ' + crafts.date(c.createdAt)"></span>
+        </a>
+      </template>
+    </div>
+
+    <nav class="pager" x-show="totalPages > 1" aria-label="Pages">
+      <button class="secondary outline" :disabled="page === 0" @click="load(page - 1)">Previous</button>
+      <span x-text="'Page ' + (page + 1) + ' of ' + totalPages"></span>
+      <button class="secondary outline" :disabled="page + 1 >= totalPages" @click="load(page + 1)">Next</button>
+    </nav>
   </main>
 
   <footer id="site-footer"></footer>
   <script src="/js/layout.js"></script>
+  <script>
+    function craftList() {
+      return {
+        state: "loading", items: [], page: 0, totalPages: 0, total: 0,
+        async load(page) {
+          this.state = "loading";
+          try {
+            const r = await api.get(`/crafts?page=${page}&size=12`);
+            if (!r.ok) { this.state = "error"; return; }
+            this.items = r.body.items;
+            this.page = r.body.page;
+            this.totalPages = r.body.totalPages;
+            this.total = r.body.totalItems;
+            this.state = "done";
+            window.scrollTo(0, 0);
+          } catch {
+            this.state = "error";
+          }
+        },
+      };
+    }
+  </script>
 </body>
 </html>

@@ -3,18 +3,24 @@ package org.indigenouscrafts.platform.craft;
 import java.net.URI;
 import java.util.Map;
 
+import org.indigenouscrafts.platform.craft.dto.CraftDetail;
+import org.indigenouscrafts.platform.craft.dto.CraftSummary;
 import org.indigenouscrafts.platform.craft.dto.CreateCraftRequest;
+import org.indigenouscrafts.platform.craft.dto.PageResponse;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import jakarta.validation.Valid;
 
-/** REST endpoints for crafts. #32: create. #33 adds list and detail, #34 update and delete. */
+/** REST endpoints for crafts: create (#32), list and detail (#33). Update and delete come in #34. */
 @RestController
 @RequestMapping("/api/crafts")
 public class CraftController {
@@ -34,5 +40,17 @@ public class CraftController {
                                                     @AuthenticationPrincipal Jwt jwt) {
         Long id = craftService.create(request, Long.valueOf(jwt.getSubject()));
         return ResponseEntity.created(URI.create("/api/crafts/" + id)).body(Map.of("id", id));
+    }
+
+    // Open to guests (SecurityConfig): anyone can browse, only logged-in users can add.
+    @GetMapping
+    public PageResponse<CraftSummary> list(@RequestParam(defaultValue = "0") int page,
+                                           @RequestParam(defaultValue = "12") int size) {
+        return craftService.list(page, size);
+    }
+
+    @GetMapping("/{id}")
+    public CraftDetail get(@PathVariable Long id) {
+        return craftService.get(id);
     }
 }

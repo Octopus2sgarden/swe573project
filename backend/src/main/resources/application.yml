@@ -10,6 +10,11 @@ spring:
       # The schema is managed by Flyway migrations, Hibernate only checks it.
       ddl-auto: validate
     open-in-view: false
+    properties:
+      hibernate:
+        # Load lazy collections (e.g. the terms of 12 crafts on a list page) in batches
+        # instead of one query per craft (the "N+1" problem).
+        default_batch_fetch_size: 50
   flyway:
     enabled: true
     locations: classpath:db/migration
