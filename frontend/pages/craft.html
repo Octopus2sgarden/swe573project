@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya:wght@500;700&family=Alegreya+Sans:ital,wght@0,400;0,600;1,400&display=swap">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css">
-  <link rel="stylesheet" href="/css/style.css?v=3">
+  <link rel="stylesheet" href="/css/style.css?v=4">
   <script src="/js/config.js"></script>
   <script src="/js/api.js"></script>
   <script src="/js/crafts.js"></script>
@@ -38,6 +38,24 @@
             </template>
           </p>
         </header>
+
+        <!-- Photos (#35): one large photo, thumbnails to switch -->
+        <section class="gallery" x-show="c.images.length">
+          <figure class="gallery-main">
+            <img :src="c.images[active] && c.images[active].url" :alt="(c.images[active] && c.images[active].caption) || c.name">
+            <figcaption x-show="c.images[active] && (c.images[active].caption || c.images[active].credit)">
+              <span x-text="c.images[active] && c.images[active].caption"></span>
+              <small x-show="c.images[active] && c.images[active].credit" x-text="c.images[active] && c.images[active].credit"></small>
+            </figcaption>
+          </figure>
+          <div class="gallery-thumbs" x-show="c.images.length > 1">
+            <template x-for="(img, i) in c.images" :key="img.id">
+              <button type="button" @click="active = i" :aria-pressed="active === i" :aria-label="'Show photo ' + (i + 1)">
+                <img :src="img.url" alt="">
+              </button>
+            </template>
+          </div>
+        </section>
 
         <div class="craft-layout">
           <div class="craft-text">
@@ -106,6 +124,7 @@
       return {
         state: "loading",
         c: null,
+        active: 0,   // which photo is shown large
         async load() {
           const id = new URLSearchParams(window.location.search).get("id");
           if (!id) { this.state = "missing"; return; }

@@ -46,6 +46,7 @@ public record CraftDetail(
         List<TermRef> periods,
         List<TermRef> regions,
         List<String> tags,
+        List<ImageResponse> images,
         Instant createdAt,
         Instant updatedAt) {
 
@@ -62,7 +63,7 @@ public record CraftDetail(
     }
 
     /** Must be called inside a transaction: it reads the lazy collections. */
-    public static CraftDetail from(Craft craft) {
+    public static CraftDetail from(Craft craft, List<ImageResponse> images) {
         return new CraftDetail(
                 craft.getId(),
                 craft.getName(),
@@ -94,6 +95,7 @@ public record CraftDetail(
                 terms(craft, Vocabulary.PERIOD),
                 terms(craft, Vocabulary.REGION),
                 craft.getTags().stream().map(Tag::getName).toList(),
+                images,
                 craft.getCreatedAt(),
                 craft.getUpdatedAt());
     }

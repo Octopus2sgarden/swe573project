@@ -14,6 +14,7 @@ import java.util.stream.Stream;
 import org.indigenouscrafts.platform.craft.dto.CraftDetail;
 import org.indigenouscrafts.platform.craft.dto.CraftSummary;
 import org.indigenouscrafts.platform.craft.dto.CreateCraftRequest;
+import org.indigenouscrafts.platform.craft.dto.ImageResponse;
 import org.indigenouscrafts.platform.craft.dto.PageResponse;
 import org.indigenouscrafts.platform.craft.dto.CreateCraftRequest.DimensionInput;
 import org.indigenouscrafts.platform.craft.dto.CreateCraftRequest.RegionInput;
@@ -22,6 +23,7 @@ import org.indigenouscrafts.platform.ontology.OntologyTerm.Vocabulary;
 import org.indigenouscrafts.platform.ontology.OntologyTermRepository;
 import org.indigenouscrafts.platform.user.AppUser;
 import org.indigenouscrafts.platform.user.UserRepository;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
@@ -44,13 +46,16 @@ public class CraftService {
     private final OntologyTermRepository termRepository;
     private final TagRepository tagRepository;
     private final UserRepository userRepository;
+    private final CraftImageRepository imageRepository;
 
     public CraftService(CraftRepository craftRepository, OntologyTermRepository termRepository,
-                        TagRepository tagRepository, UserRepository userRepository) {
+                        TagRepository tagRepository, UserRepository userRepository,
+                        CraftImageRepository imageRepository) {
         this.craftRepository = craftRepository;
         this.termRepository = termRepository;
         this.tagRepository = tagRepository;
         this.userRepository = userRepository;
+        this.imageRepository = imageRepository;
     }
 
     /**
@@ -93,8 +98,13 @@ public class CraftService {
     public PageResponse<CraftSummary> list(int page, int size) {
         PageRequest pageRequest = PageRequest.of(Math.max(page, 0), Math.clamp(size, 1, MAX_PAGE_SIZE),
                 Sort.by(Sort.Direction.DESC, "createdAt"));
+        Page<Craft> crafts = craftRepository.findByStatus(Craft.Status.PUBLISHED, pageRequest);
+        // Cover photos of all crafts on this page with one query: craft id -> photo URL.
+        Map<Long, String> covers = imageRepository
+                .findCoversByCraftIds(crafts.getContent().stream().map(Craft::getId).toList()).stream()
+                .collect(Collectors.toMap(i -> i.getCraft().getId(), i -> ImageResponse.urlOf(i.getId())));
         // Mapping happens inside the transaction, because terms and author are loaded lazily.
-        return PageResponse.of(craftRepository.findByStatus(Craft.Status.PUBLISHED, pageRequest), CraftSummary::from);
+        return PageResponse.of(crafts, c -> CraftSummary.from(c, covers.get(c.getId())));
     }
 
     /** One published craft with everything the detail page needs; 404 if missing or removed. */
@@ -102,7 +112,10 @@ public class CraftService {
     public CraftDetail get(Long id) {
         Craft craft = craftRepository.findByIdAndStatus(id, Craft.Status.PUBLISHED)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Craft not found."));
-        return CraftDetail.from(craft);
+        List<ImageResponse> images = imageRepository.findByCraftIdOrderBySortOrderAscIdAsc(id).stream()
+                .map(ImageResponse::from)
+                .toList();
+        return CraftDetail.from(craft, images);
     }
 
     // ---- size ----------------------------------------------------------------

@@ -124,13 +124,16 @@ h1 { font-size: 2.6rem; line-height: 1.15; }
 .craft-card {
   --pico-color: var(--ink);   /* the card is a link, but its text should not be link-colored */
   display: block;
+  overflow: hidden;
   padding: 1.25rem 1.25rem 1rem;
   background: var(--wool);
   border-top: 4px solid var(--indigo);
   color: inherit;
   text-decoration: none;
 }
-
+/* Pico colors links on hover; the card's text stays ink, only the title is underlined */
+.craft-card:hover,
+.craft-card:focus-visible { --pico-color: var(--ink); }
 .craft-card:hover h3,
 .craft-card:focus-visible h3 { text-decoration: underline; }
 
@@ -554,3 +557,83 @@ h1 { font-size: 2.6rem; line-height: 1.15; }
   .two-cols, .tree-cols { grid-template-columns: 1fr; }
   .page-head { flex-direction: column; align-items: flex-start; }
 }
+
+/* ---- photos (#35) ---- */
+
+/* card cover: the photo fills the top of the card, edge to edge */
+.card-cover {
+  display: block;
+  width: calc(100% + 2.5rem);
+  max-width: none;   /* Pico limits images to 100%; the cover goes edge to edge */
+  height: 11rem;
+  margin: -1.25rem -1.25rem 1rem;
+  object-fit: cover;
+}
+/* no photo yet: a quiet woven pattern instead of an empty box */
+.card-cover.no-photo {
+  height: 4rem;
+  background:
+    repeating-linear-gradient(45deg, rgba(31, 42, 92, 0.07) 0 6px, transparent 6px 12px),
+    repeating-linear-gradient(-45deg, rgba(158, 43, 37, 0.06) 0 6px, transparent 6px 12px);
+}
+
+/* detail page gallery */
+.gallery { margin-bottom: 2rem; }
+.gallery-main { margin: 0; }
+.gallery-main img {
+  display: block;
+  width: 100%;
+  height: 24rem;
+  object-fit: contain;
+  background: var(--wool);
+  border-radius: 6px;
+}
+.gallery-main figcaption { margin-top: 0.5rem; color: var(--pico-muted-color); }
+.gallery-main figcaption small { display: block; }
+.gallery-thumbs { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem; }
+.gallery-thumbs button {
+  width: 5rem;
+  height: 4rem;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 2px solid transparent;
+  border-radius: 4px;
+  background: none;
+}
+.gallery-thumbs button[aria-pressed="true"] { border-color: var(--indigo); }
+.gallery-thumbs img { width: 100%; height: 100%; object-fit: cover; }
+
+/* form: photo tiles */
+.photo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  gap: 0.9rem;
+  margin-bottom: 0.9rem;
+}
+.photo-tile {
+  margin: 0;
+  padding: 0.5rem;
+  background: var(--wool);
+  border: 1px solid var(--pico-muted-border-color);
+  border-radius: 6px;
+}
+.photo-tile img { display: block; width: 100%; height: 8rem; object-fit: cover; border-radius: 4px; }
+.photo-tile figcaption { display: flex; justify-content: space-between; margin: 0.35rem 0; font-size: 0.82rem; color: var(--pico-muted-color); }
+.photo-tile input { height: auto; margin-bottom: 0.35rem; padding: 0.3rem 0.5rem; font-size: 0.85rem; }
+.photo-add {
+  position: relative;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  min-height: 10rem;
+  margin: 0;
+  border: 1px dashed var(--pico-muted-border-color);
+  border-radius: 6px;
+  color: var(--indigo);
+  cursor: pointer;
+}
+.photo-add:hover { background: var(--wool); }
+.photo-add input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.photo-add:focus-within { outline: 2px solid var(--indigo); }
+.photo-add .plus { font-size: 1.6rem; line-height: 1; }

@@ -65,6 +65,9 @@ function craftForm() {
       ].map((d) => ({ ...d, from: "", to: "" })),
       tags: [],
     },
+    photos: [],            // { file, url (preview), caption, credit }
+    photoError: "",
+    progress: "",
     fieldErrors: {},
     error: "",
     saving: false,
@@ -194,6 +197,42 @@ function craftForm() {
       this.tagInput = "";
     },
 
+    // ---- photos (#35) ----
+    addPhotos(event) {
+      this.photoError = "";
+      for (const file of event.target.files) {
+        // The same checks as the backend, so the user hears about a bad file right away.
+        if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+          this.photoError = `${file.name}: only JPG, PNG and WebP photos are allowed.`;
+        } else if (file.size > 5 * 1024 * 1024) {
+          this.photoError = `${file.name} is larger than 5 MB.`;
+        } else if (this.photos.length < 20) {
+          this.photos.push({ file, url: URL.createObjectURL(file), caption: "", credit: "" });
+        }
+      }
+      event.target.value = "";   // so the same file can be chosen again
+    },
+    removePhoto(i) {
+      URL.revokeObjectURL(this.photos[i].url);
+      this.photos.splice(i, 1);
+    },
+
+    // Photos are sent one by one after the craft exists, because they need its id.
+    async uploadPhotos(craftId) {
+      const failed = [];
+      for (let i = 0; i < this.photos.length; i++) {
+        this.progress = `Uploading photo ${i + 1} of ${this.photos.length}…`;
+        const form = new FormData();
+        form.append("file", this.photos[i].file);
+        if (this.photos[i].caption.trim()) form.append("caption", this.photos[i].caption.trim());
+        if (this.photos[i].credit.trim()) form.append("credit", this.photos[i].credit.trim());
+        const r = await api.upload(`/crafts/${craftId}/images`, form);
+        if (!r.ok) failed.push(`${this.photos[i].file.name}: ${(r.body && r.body.detail) || "upload failed"}`);
+      }
+      this.progress = "";
+      return failed;
+    },
+
     // ---- completeness and required fields ----
     missing() {
       const m = [];
@@ -211,7 +250,7 @@ function craftForm() {
         this.f.name.trim(), this.f.description.trim(), this.sel.categoryIds.length, this.f.culturalRelevance.trim(),
         this.sel.materialIds.length, this.sel.techniqueIds.length, this.sel.regions.length, this.periodId,
         this.f.history.trim(), this.f.steps.some((s) => s.trim()), this.f.dimensions.some((d) => d.from !== ""),
-        this.f.distinctiveFeatures.trim(), this.f.tags.length, this.f.transmission.trim(),
+        this.f.distinctiveFeatures.trim(), this.f.tags.length, this.f.transmission.trim(), this.photos.length,
       ];
       return Math.round((filled.filter(Boolean).length / filled.length) * 100);
     },
@@ -274,7 +313,25 @@ function craftForm() {
       this.saving = false;
 
       if (r.status === 201) {
-        window.location.href = "/pages/craft.html?id=" + r.body.id;
+        const id = r.body.id;
+        if (this.photos.length) {
+          this.saving = true;
+          let failed;
+          try {
+            failed = await this.uploadPhotos(id);
+          } catch (e) {
+            failed = ["photos: " + e.message];
+          }
+          this.saving = false;
+          if (failed.length) {
+            // The craft is saved; say which photos did not make it instead of silently dropping them.
+            this.error = "The craft was published, but some photos could not be uploaded: " + failed.join("; ");
+            this.progress = "";
+            setTimeout(() => { window.location.href = "/pages/craft.html?id=" + id; }, 6000);
+            return;
+          }
+        }
+        window.location.href = "/pages/craft.html?id=" + id;
       } else if (r.status === 401) {
         window.location.href = "/pages/login.html";
       } else if (r.status === 400 && r.body) {

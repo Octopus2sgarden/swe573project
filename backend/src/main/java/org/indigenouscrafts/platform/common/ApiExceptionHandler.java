@@ -11,6 +11,7 @@ import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.indigenouscrafts.platform.ontology.InvalidTermException;
 import org.indigenouscrafts.platform.ontology.TermAlreadyExistsException;
 import org.indigenouscrafts.platform.craft.InvalidCraftException;
@@ -60,6 +61,14 @@ public class ApiExceptionHandler {
     public ProblemDetail handleInvalidCraft(InvalidCraftException ex) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
         problem.setProperty("field", ex.getField());
+        return problem;
+    }
+
+    // The file is larger than spring.servlet.multipart.max-file-size (5 MB).
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ProblemDetail handleTooLarge(MaxUploadSizeExceededException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.PAYLOAD_TOO_LARGE, "The photo is larger than 5 MB.");
+        problem.setProperty("field", "file");
         return problem;
     }
 }

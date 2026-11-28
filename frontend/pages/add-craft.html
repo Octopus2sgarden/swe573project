@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya:wght@500;700&family=Alegreya+Sans:ital,wght@0,400;0,600;1,400&display=swap">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css">
-  <link rel="stylesheet" href="/css/style.css?v=3">
+  <link rel="stylesheet" href="/css/style.css?v=4">
   <script src="/js/config.js"></script>
   <script src="/js/api.js"></script>
   <script src="/js/crafts.js"></script>
@@ -327,12 +327,33 @@
           </label>
         </section>
 
-        <!-- 5 and 6 come with photo upload (#35) and the map (#39). -->
+        <!-- 5. Photos (#35). Map places come with #39. -->
         <section class="form-card" id="photos">
           <h2>5. Photos &amp; places</h2>
           <p class="card-intro">Show the craft, and mark where it can be seen, bought or learned.</p>
-          <div class="coming">Photo upload and map locations are coming in the next update.
-            You can add them by editing the craft later.</div>
+
+          <div class="photo-grid">
+            <template x-for="(ph, i) in photos" :key="ph.url">
+              <figure class="photo-tile">
+                <img :src="ph.url" :alt="ph.caption || ('Photo ' + (i + 1))">
+                <figcaption>
+                  <span x-text="'Photo ' + (i + 1) + (i === 0 ? ' · cover' : '')"></span>
+                  <button type="button" class="link-btn" @click="removePhoto(i)">Remove</button>
+                </figcaption>
+                <input type="text" x-model="ph.caption" maxlength="200" placeholder="Caption" aria-label="Caption">
+                <input type="text" x-model="ph.credit" maxlength="200" placeholder="Credit, e.g. photo: Ayşe K." aria-label="Credit">
+              </figure>
+            </template>
+            <label class="photo-add" x-show="photos.length < 20">
+              <input type="file" accept="image/jpeg,image/png,image/webp" multiple @change="addPhotos($event)">
+              <span class="plus">+</span><span>Upload</span>
+            </label>
+          </div>
+          <small class="field-help">JPG, PNG or WebP, up to 5 MB each. The first photo is the cover.</small>
+          <small class="field-error" x-show="photoError" x-text="photoError"></small>
+
+          <p class="box-title spaced">Locations on the map</p>
+          <div class="coming">Map locations are coming in the next update. You can add them by editing the craft later.</div>
         </section>
 
         <section class="form-card" id="sources">
@@ -344,6 +365,7 @@
         <!-- Bottom bar -->
         <div class="submit-bar">
           <span x-text="requiredText()" :class="{ 'field-error': missing().length }"></span>
+          <p x-show="progress" x-text="progress"></p>
           <p class="field-error" x-show="error" x-text="error"></p>
           <div class="submit-actions">
             <a href="/pages/crafts.html" class="link-btn">Cancel</a>
