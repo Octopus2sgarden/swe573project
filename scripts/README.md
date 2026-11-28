@@ -10,8 +10,15 @@ the same way a person using the site would.
 - **Photos:** files in `demo_photos/` listed under `photos` in `demo_crafts.py`.
   Use only free images (public domain, CC BY, CC BY-SA, e.g. from Wikimedia Commons) and copy the credit line.
 
+**Photos from Wikimedia Commons:** `fetch_photos.py` searches Commons for each craft, keeps only free
+licenses (public domain, CC0, CC BY, CC BY-SA), downloads a 1280 px version into `demo_photos/` and
+writes the credit (author + license) to `demo_photos/photos.json`. Open `demo_photos/preview.html`,
+delete the photos you do not like, then run `seed_demo.py`: it uploads them, also to crafts that
+already exist (as the demo user who added the craft).
+
 ```bash
 pip3 install -r scripts/requirements.txt
+python3 scripts/fetch_photos.py                                # download photos, then check preview.html
 python3 scripts/seed_demo.py                                   # local site, http://localhost:8000
 python3 scripts/seed_demo.py --base https://<ip>.sslip.io      # the server
 ```

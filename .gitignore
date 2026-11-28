@@ -15,3 +15,8 @@ backend/target/
 
 # Python (scripts/)
 __pycache__/
+
+scripts/demo_photos/*.jpg
+scripts/demo_photos/*.png
+scripts/demo_photos/photos.json
+scripts/demo_photos/preview.html
