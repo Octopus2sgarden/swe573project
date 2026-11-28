@@ -165,6 +165,53 @@ def craft_payload(c, term_ids, parent_id):
     }
 
 
+def photos_for(c):
+    """Photos listed in demo_crafts.py plus the ones fetch_photos.py found (demo_photos/photos.json)."""
+    listed = list(c.get("photos", []))
+    index_file = PHOTO_DIR / "photos.json"
+    if index_file.exists():
+        found = json.loads(index_file.read_text(encoding="utf-8")).get(c["name"], [])
+        listed += [(p["file"], p["caption"], p["credit"]) for p in found]
+    return listed
+
+
+def upload_photos(client, craft_id, c):
+    """Uploads the photos of a craft; returns how many worked. Deleted files are skipped."""
+    count = 0
+    for file_name, caption, credit in photos_for(c):
+        path = PHOTO_DIR / file_name
+        if not path.exists():
+            print(f"         photo {file_name} not in {PHOTO_DIR.name}/ (deleted?), skipped")
+            continue
+        status, res = client.upload(f"/crafts/{craft_id}/images", path, {"caption": caption, "credit": credit})
+        if status == 201:
+            count += 1
+        else:
+            print(f"         photo {file_name}: {status} {res}")
+    return count
+
+
+def add_missing_photos(c, craft_id, by_username, reader):
+    """For a craft that is already on the site: add its photos if it has none yet.
+    Only the owner may upload, so we use the demo user who added it."""
+    if not photos_for(c):
+        print(f"  skip   {c['name']} (exists)")
+        return
+    status, detail = reader.request("GET", f"/crafts/{craft_id}")
+    if status != 200:
+        print(f"  skip   {c['name']} (could not read it: {status})")
+        return
+    if detail["images"]:
+        print(f"  skip   {c['name']} (exists, has photos)")
+        return
+    owner = by_username.get(detail["author"])
+    if owner is None:
+        print(f"  skip   {c['name']} (added by {detail['author']}, not a demo user: add its photos in the form)")
+        return
+    count = upload_photos(owner, craft_id, c)
+    print(f"  photos {c['name']}: {count} added")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--base", default="http://localhost:8000", help="site address (default: %(default)s)")
@@ -181,13 +228,14 @@ def main():
     done = existing_crafts(clients[0])
     print(f"{len(term_ids)} vocabulary terms, {len(done)} crafts already on the site.")
 
+    by_username = {u["username"]: c for u, c in zip(users, clients)}
     rng = random.Random(args.seed)
     # Parents first, so "Kind of" can point to them.
     ordered = sorted(CRAFTS, key=lambda c: 1 if c.get("parent") else 0)
     added = 0
     for c in ordered:
         if c["name"] in done:
-            print(f"  skip   {c['name']} (exists)")
+            add_missing_photos(c, done[c["name"]], by_username, clients[0])
             continue
         i = rng.randrange(len(clients))
         client, user = clients[i], users[i]
@@ -197,17 +245,7 @@ def main():
             continue
         done[c["name"]] = body["id"]
         added += 1
-        photos = 0
-        for file_name, caption, credit in c.get("photos", []):
-            path = PHOTO_DIR / file_name
-            if not path.exists():
-                print(f"         photo {file_name} not found in {PHOTO_DIR}, skipped")
-                continue
-            status, res = client.upload(f"/crafts/{body['id']}/images", path, {"caption": caption, "credit": credit})
-            if status == 201:
-                photos += 1
-            else:
-                print(f"         photo {file_name}: {status} {res}")
+        photos = upload_photos(client, body["id"], c)
         print(f"  added  {c['name']} by {user['username']}" + (f", {photos} photo(s)" if photos else ""))
 
     print(f"\nDone: {added} crafts added. Demo users log in with their email and password '{args.password}', e.g.")
