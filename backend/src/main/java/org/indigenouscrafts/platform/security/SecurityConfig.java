@@ -28,6 +28,10 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/health", "/api/health", "/error").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login", "/api/auth/logout").permitAll()
+                        // Guests can browse crafts and the vocabularies, but not change anything (#33).
+                        .requestMatchers(HttpMethod.GET, "/api/crafts", "/api/crafts/*",
+                                "/api/categories", "/api/materials", "/api/techniques", "/api/tools",
+                                "/api/colors", "/api/regions", "/api/periods").permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth2 -> oauth2.jwt(jwt -> jwt

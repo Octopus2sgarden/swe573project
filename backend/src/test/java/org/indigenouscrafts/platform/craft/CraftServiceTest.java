@@ -3,8 +3,11 @@ package org.indigenouscrafts.platform.craft;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyIterable;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -14,7 +17,10 @@ import java.util.List;
 import java.util.Optional;
 
 import org.indigenouscrafts.platform.craft.CraftTerm.RegionRole;
+import org.indigenouscrafts.platform.craft.dto.CraftDetail;
+import org.indigenouscrafts.platform.craft.dto.CraftSummary;
 import org.indigenouscrafts.platform.craft.dto.CreateCraftRequest;
+import org.indigenouscrafts.platform.craft.dto.PageResponse;
 import org.indigenouscrafts.platform.craft.dto.CreateCraftRequest.DimensionInput;
 import org.indigenouscrafts.platform.craft.dto.CreateCraftRequest.RegionInput;
 import org.indigenouscrafts.platform.ontology.OntologyTerm;
@@ -29,7 +35,11 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.web.server.ResponseStatusException;
 
 @ExtendWith(MockitoExtension.class)
 class CraftServiceTest {
@@ -47,9 +57,11 @@ class CraftServiceTest {
     private final OntologyTerm anatolia = term(200L, Vocabulary.REGION, "region-anatolia");
     private final OntologyTerm red = term(300L, Vocabulary.COLOR, "color-red");
 
+    // lenient: the list/get tests do not need the owner, and Mockito would
+    // otherwise complain about an unused stub.
     @BeforeEach
     void ownerExists() {
-        when(userRepository.getReferenceById(42L)).thenReturn(AppUser.local("seda", "seda@example.com", "hash"));
+        lenient().when(userRepository.getReferenceById(42L)).thenReturn(AppUser.local("seda", "seda@example.com", "hash"));
     }
 
     @Test
@@ -122,6 +134,46 @@ class CraftServiceTest {
                 () -> craftService.create(request, 42L));
         assertEquals("lengthUnit", ex.getField());
         verify(craftRepository, never()).save(any());
+    }
+
+    // ---- list and detail (#33) -------------------------------------------------
+
+    @Test
+    void list_returnsCardsWithCategoryLabels() {
+        Craft ebru = new Craft(AppUser.local("seda", "seda@example.com", "hash"), "Ebru", "x".repeat(300));
+        ebru.replaceTerms(List.of(new CraftTerm(paperMarbling, null), new CraftTerm(oxGall, null)));
+        when(craftRepository.findByStatus(eq(Craft.Status.PUBLISHED), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(ebru)));
+
+        PageResponse<CraftSummary> page = craftService.list(0, 12);
+
+        assertEquals(1, page.totalItems());
+        CraftSummary card = page.items().get(0);
+        assertEquals("Ebru", card.name());
+        assertEquals(List.of("cat-paper-marbling"), card.categories());   // the material is not a category
+        assertEquals(201, card.excerpt().length());                       // 200 characters + "…"
+        assertEquals("seda", card.author());
+    }
+
+    @Test
+    void get_groupsTermsByVocabulary() {
+        Craft ebru = new Craft(AppUser.local("seda", "seda@example.com", "hash"), "Ebru", "Marbled paper.");
+        ebru.replaceTerms(List.of(new CraftTerm(paperMarbling, null), new CraftTerm(anatolia, RegionRole.ORIGIN)));
+        when(craftRepository.findByIdAndStatus(1L, Craft.Status.PUBLISHED)).thenReturn(Optional.of(ebru));
+
+        CraftDetail detail = craftService.get(1L);
+
+        assertEquals(1, detail.categories().size());
+        assertEquals(RegionRole.ORIGIN, detail.regions().get(0).role());
+        assertTrue(detail.materials().isEmpty());
+    }
+
+    @Test
+    void get_missingOrRemovedCraft_is404() {
+        when(craftRepository.findByIdAndStatus(99L, Craft.Status.PUBLISHED)).thenReturn(Optional.empty());
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class, () -> craftService.get(99L));
+        assertEquals(HttpStatus.NOT_FOUND, ex.getStatusCode());
     }
 
     // ---- helpers -------------------------------------------------------------

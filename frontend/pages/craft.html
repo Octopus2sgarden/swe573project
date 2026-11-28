@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Craft · Indigenous Crafts Platform</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya:wght@500;700&family=Alegreya+Sans:ital,wght@0,400;0,600;1,400&display=swap">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css">
+  <link rel="stylesheet" href="/css/style.css">
+  <script src="/js/config.js"></script>
+  <script src="/js/api.js"></script>
+  <script src="/js/crafts.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3/dist/cdn.min.js"></script>
+</head>
+<body>
+  <header id="site-header"></header>
+
+  <!-- The craft id comes from the address: /pages/craft.html?id=1 -->
+  <main class="container" x-data="craftPage()" x-init="load()">
+    <p x-show="state === 'loading'" aria-busy="true">Loading the craft…</p>
+    <article x-show="state === 'missing'" class="empty">
+      <p>This craft does not exist or was removed.</p>
+      <a href="/pages/crafts.html">Back to all crafts</a>
+    </article>
+    <p x-show="state === 'error'" class="status-down">The craft could not be loaded. Try again in a moment.</p>
+
+    <template x-if="c">
+      <div>
+        <header class="craft-head">
+          <span class="category" x-text="c.categories.map(crafts.termLabel).join(', ')"></span>
+          <h1 x-text="c.name"></h1>
+          <span class="local-name" x-show="c.localName && c.localName !== c.name" x-text="c.localName"></span>
+          <p class="byline">
+            <span x-text="'Added by ' + c.author + ' on ' + crafts.date(c.createdAt)"></span>
+            <template x-if="c.parent">
+              <span>— a kind of <a :href="'/pages/craft.html?id=' + c.parent.id" x-text="c.parent.name"></a></span>
+            </template>
+          </p>
+        </header>
+
+        <div class="craft-layout">
+          <div class="craft-text">
+            <section><p x-text="c.description"></p></section>
+            <section x-show="c.history"><h2>History</h2><p x-text="c.history"></p></section>
+            <section x-show="c.culturalRelevance"><h2>Cultural relevance</h2><p x-text="c.culturalRelevance"></p></section>
+            <section x-show="c.distinctiveFeatures"><h2>What makes it distinctive</h2><p x-text="c.distinctiveFeatures"></p></section>
+            <section x-show="c.steps.length">
+              <h2>How it is made</h2>
+              <ol class="steps"><template x-for="s in c.steps"><li x-text="s"></li></template></ol>
+            </section>
+            <section x-show="c.dyeMaking"><h2>Dyes and paints</h2><p x-text="c.dyeMaking"></p></section>
+            <section x-show="c.transmission"><h2>How it is passed on</h2><p x-text="c.transmission"></p></section>
+            <section x-show="c.heritageRecognition"><h2>Heritage recognition</h2><p x-text="c.heritageRecognition"></p></section>
+          </div>
+
+          <aside class="craft-facts">
+            <dl>
+              <template x-for="group in termGroups()" :key="group.title">
+                <div>
+                  <dt x-text="group.title"></dt>
+                  <dd>
+                    <template x-for="t in group.terms" :key="t.id">
+                      <span class="chip">
+                        <span class="swatch" x-show="t.colorHex" :style="'background:' + t.colorHex"></span>
+                        <span x-text="crafts.termLabel(t) + (t.role ? ', ' + crafts.regionRole(t.role) : '')"></span>
+                      </span>
+                    </template>
+                  </dd>
+                </div>
+              </template>
+
+              <template x-if="c.dimensions.length">
+                <div>
+                  <dt>Size</dt>
+                  <dd>
+                    <template x-for="d in c.dimensions">
+                      <div x-text="crafts.dimensionName(d.type) + ': ' + crafts.dimensionValue(d, c)"></div>
+                    </template>
+                    <small x-show="c.sizeNote" x-text="c.sizeNote"></small>
+                  </dd>
+                </div>
+              </template>
+
+              <template x-if="c.altNames.length">
+                <div><dt>Also known as</dt><dd x-text="c.altNames.join(', ')"></dd></div>
+              </template>
+
+              <template x-if="c.tags.length">
+                <div>
+                  <dt>Tags</dt>
+                  <dd><template x-for="tag in c.tags"><span class="chip" x-text="tag"></span></template></dd>
+                </div>
+              </template>
+            </dl>
+          </aside>
+        </div>
+      </div>
+    </template>
+  </main>
+
+  <footer id="site-footer"></footer>
+  <script src="/js/layout.js"></script>
+  <script>
+    function craftPage() {
+      return {
+        state: "loading",
+        c: null,
+        async load() {
+          const id = new URLSearchParams(window.location.search).get("id");
+          if (!id) { this.state = "missing"; return; }
+          try {
+            const r = await api.get(`/crafts/${encodeURIComponent(id)}`);
+            if (r.status === 404 || r.status === 400) { this.state = "missing"; return; }
+            if (!r.ok) { this.state = "error"; return; }
+            this.c = r.body;
+            this.state = "done";
+            document.title = `${r.body.name} · Indigenous Crafts Platform`;
+          } catch {
+            this.state = "error";
+          }
+        },
+        // Only vocabularies that have terms are shown.
+        termGroups() {
+          const groups = [
+            { title: "Materials", terms: this.c.materials },
+            { title: "Techniques", terms: this.c.techniques },
+            { title: "Tools", terms: this.c.tools },
+            { title: "Colors", terms: this.c.colors },
+            { title: "Regions", terms: this.c.regions },
+            { title: "Periods", terms: this.c.periods },
+          ];
+          return groups.filter((g) => g.terms.length > 0);
+        },
+      };
+    }
+  </script>
+</body>
+</html>

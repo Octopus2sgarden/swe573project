@@ -1,32 +1,59 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Indigenous Crafts Platform</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya:wght@500;700&family=Alegreya+Sans:ital,wght@0,400;0,600;1,400&display=swap">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css">
   <link rel="stylesheet" href="/css/style.css">
   <script src="/js/config.js"></script>
   <script src="/js/api.js"></script>
+  <script src="/js/crafts.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3/dist/cdn.min.js"></script>
 </head>
 <body>
   <header id="site-header"></header>
+  <div class="kilim-band" aria-hidden="true"></div>
 
   <main class="container">
-    <h1>Indigenous Crafts Platform</h1>
-    <p>Document Indigenous and traditional crafts: their stories, materials, techniques and the places where they come from.</p>
+    <section class="hero">
+      <h1>Every craft carries a story of the place that made it.</h1>
+      <p>Document traditional crafts with the people who know them: what they are made of,
+        how they are made, and where they come from. Compare a Kütahya plate with an İznik tile,
+        or follow ebru from Central Asia to Istanbul.</p>
+      <p class="actions">
+        <a href="/pages/crafts.html" role="button">Browse crafts</a>
+        <a href="/pages/register.html" role="button" class="secondary outline">Join and add a craft</a>
+      </p>
+    </section>
 
-    <article x-data="{ state: 'loading', body: null }"
-             x-init="api.get('/health')
-               .then(r => { state = r.ok ? 'up' : 'down'; body = r.body; })
-               .catch(() => { state = 'down'; })">
-      <header><strong>System status</strong></header>
-      <p x-show="state === 'loading'" aria-busy="true">Checking the backend…</p>
-      <p x-show="state === 'up'" class="status-up">Backend and database are running.</p>
-      <p x-show="state === 'down'" class="status-down">The backend or the database is not reachable.</p>
-      <small x-show="body" x-text="JSON.stringify(body)"></small>
-    </article>
+    <section x-data="{ state: 'loading', items: [] }"
+             x-init="api.get('/crafts?size=6')
+               .then(r => { items = r.ok ? r.body.items : []; state = r.ok ? 'done' : 'error'; })
+               .catch(() => { state = 'error'; })">
+      <div class="section-head">
+        <h2>Recently added</h2>
+        <a href="/pages/crafts.html">All crafts</a>
+      </div>
+
+      <p x-show="state === 'loading'" aria-busy="true">Loading crafts…</p>
+      <p x-show="state === 'error'" class="status-down">Crafts could not be loaded. Try again in a moment.</p>
+      <p x-show="state === 'done' && items.length === 0" class="empty">No crafts yet. Log in and add the first one.</p>
+
+      <div class="craft-grid">
+        <template x-for="c in items" :key="c.id">
+          <a class="craft-card" :href="'/pages/craft.html?id=' + c.id">
+            <span class="category" x-text="c.categories.join(', ')"></span>
+            <h3 x-text="c.name"></h3>
+            <span class="local-name" x-show="c.localName && c.localName !== c.name" x-text="c.localName"></span>
+            <p x-text="c.excerpt"></p>
+            <span class="byline" x-text="'Added by ' + c.author"></span>
+          </a>
+        </template>
+      </div>
+    </section>
   </main>
 
   <footer id="site-footer"></footer>

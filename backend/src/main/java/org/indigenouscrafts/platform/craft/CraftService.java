@@ -11,7 +11,10 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import org.indigenouscrafts.platform.craft.dto.CraftDetail;
+import org.indigenouscrafts.platform.craft.dto.CraftSummary;
 import org.indigenouscrafts.platform.craft.dto.CreateCraftRequest;
+import org.indigenouscrafts.platform.craft.dto.PageResponse;
 import org.indigenouscrafts.platform.craft.dto.CreateCraftRequest.DimensionInput;
 import org.indigenouscrafts.platform.craft.dto.CreateCraftRequest.RegionInput;
 import org.indigenouscrafts.platform.ontology.OntologyTerm;
@@ -19,14 +22,20 @@ import org.indigenouscrafts.platform.ontology.OntologyTerm.Vocabulary;
 import org.indigenouscrafts.platform.ontology.OntologyTermRepository;
 import org.indigenouscrafts.platform.user.AppUser;
 import org.indigenouscrafts.platform.user.UserRepository;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
-/** Creates crafts (#32). Listing and detail come in #33, update and delete in #34. */
+/** Creates (#32), lists and shows (#33) crafts. Update and delete come in #34. */
 @Service
 public class CraftService {
 
     // Dimensions measured in length units; WEIGHT uses the weight unit.
+    private static final int MAX_PAGE_SIZE = 50;
+
     private static final Set<CraftDimension.Type> LENGTH_TYPES = EnumSet.of(
             CraftDimension.Type.WIDTH, CraftDimension.Type.HEIGHT,
             CraftDimension.Type.DEPTH, CraftDimension.Type.DIAMETER);
@@ -77,6 +86,23 @@ public class CraftService {
         craft.replaceTags(resolveTags(request.tags()));
 
         return craftRepository.save(craft).getId();
+    }
+
+    /** Published crafts, newest first. Size is limited so nobody can ask for 10,000 rows at once. */
+    @Transactional(readOnly = true)
+    public PageResponse<CraftSummary> list(int page, int size) {
+        PageRequest pageRequest = PageRequest.of(Math.max(page, 0), Math.clamp(size, 1, MAX_PAGE_SIZE),
+                Sort.by(Sort.Direction.DESC, "createdAt"));
+        // Mapping happens inside the transaction, because terms and author are loaded lazily.
+        return PageResponse.of(craftRepository.findByStatus(Craft.Status.PUBLISHED, pageRequest), CraftSummary::from);
+    }
+
+    /** One published craft with everything the detail page needs; 404 if missing or removed. */
+    @Transactional(readOnly = true)
+    public CraftDetail get(Long id) {
+        Craft craft = craftRepository.findByIdAndStatus(id, Craft.Status.PUBLISHED)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Craft not found."));
+        return CraftDetail.from(craft);
     }
 
     // ---- size ----------------------------------------------------------------

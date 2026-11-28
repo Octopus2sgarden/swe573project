@@ -18,7 +18,7 @@
 
   document.getElementById("site-header").innerHTML = `
     <nav class="container">
-      <ul><li><a href="/"><strong>Indigenous Crafts</strong></a></li></ul>
+      <ul><li><a href="/" class="brand">Indigenous Crafts</a></li></ul>
       <ul>${nav}<li id="auth-links"></li></ul>
     </nav>`;
 
