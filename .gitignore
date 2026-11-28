@@ -12,3 +12,6 @@ backend/target/
 *.iml
 .vscode/
 .DS_Store
+
+# Python (scripts/)
+__pycache__/
