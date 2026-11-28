@@ -1,0 +1,5 @@
+# HTTPS in front of Nginx (#66). Caddy requests and renews the certificate itself.
+# DOMAIN comes from .env, e.g. 3-120-45-67.sslip.io
+{$DOMAIN} {
+    reverse_proxy frontend:80
+}
