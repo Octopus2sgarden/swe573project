@@ -14,11 +14,13 @@ public record CraftSummary(
         String excerpt,
         List<String> categories,
         String author,
-        Instant createdAt) {
+        Instant createdAt,
+        String coverImageUrl) {
 
     private static final int EXCERPT_LENGTH = 200;
 
-    public static CraftSummary from(Craft craft) {
+    /** coverImageUrl is null when the craft has no photo yet. */
+    public static CraftSummary from(Craft craft, String coverImageUrl) {
         List<String> categories = craft.getTerms().stream()
                 .filter(t -> t.getTerm().getVocabulary() == Vocabulary.CATEGORY)
                 .map(t -> t.getTerm().getLabel())
@@ -30,7 +32,8 @@ public record CraftSummary(
                 excerpt(craft.getDescription()),
                 categories,
                 craft.getCreatedBy().getUsername(),
-                craft.getCreatedAt());
+                craft.getCreatedAt(),
+                coverImageUrl);
     }
 
     // The card shows only the start of the description.

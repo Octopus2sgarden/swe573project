@@ -48,6 +48,7 @@ class CraftServiceTest {
     @Mock private OntologyTermRepository termRepository;
     @Mock private TagRepository tagRepository;
     @Mock private UserRepository userRepository;
+    @Mock private CraftImageRepository imageRepository;
 
     @InjectMocks
     private CraftService craftService;

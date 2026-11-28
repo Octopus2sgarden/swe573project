@@ -25,6 +25,9 @@ services:
       DB_USER: ${DB_USER:-crafts}
       DB_PASSWORD: ${DB_PASSWORD:-crafts}
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is not set in .env}
+    volumes:
+      # Uploaded photos (#35) live here, so they survive rebuilds of the backend container.
+      - uploads:/data/uploads
     ports:
       - "${BACKEND_PORT:-8080}:8080"
     depends_on:
@@ -40,3 +43,4 @@ services:
 
 volumes:
   db-data:
+  uploads:

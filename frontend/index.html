@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya:wght@500;700&family=Alegreya+Sans:ital,wght@0,400;0,600;1,400&display=swap">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css">
-  <link rel="stylesheet" href="/css/style.css?v=3">
+  <link rel="stylesheet" href="/css/style.css?v=4">
   <script src="/js/config.js"></script>
   <script src="/js/api.js"></script>
   <script src="/js/crafts.js"></script>
@@ -46,6 +46,8 @@
       <div class="craft-grid">
         <template x-for="c in items" :key="c.id">
           <a class="craft-card" :href="'/pages/craft.html?id=' + c.id">
+            <img class="card-cover" x-show="c.coverImageUrl" :src="c.coverImageUrl" alt="" loading="lazy">
+            <div class="card-cover no-photo" x-show="!c.coverImageUrl" aria-hidden="true"></div>
             <span class="category" x-text="c.categories.join(', ')"></span>
             <h3 x-text="c.name"></h3>
             <span class="local-name" x-show="c.localName && c.localName !== c.name" x-text="c.localName"></span>
