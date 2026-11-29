@@ -35,7 +35,8 @@
           <h1 x-text="c.name"></h1>
           <span class="local-name" x-show="c.localName && c.localName !== c.name" x-text="c.localName"></span>
           <p class="byline">
-            <span x-text="'Added by ' + c.author + ' on ' + crafts.date(c.createdAt)"></span>
+            <span>Added by <a :href="'/pages/profile.html?user=' + encodeURIComponent(c.author)" x-text="c.author"></a>
+              on <span x-text="crafts.date(c.createdAt)"></span></span>
             <template x-if="c.parent">
               <span>— a kind of <a :href="'/pages/craft.html?id=' + c.parent.id" x-text="c.parent.name"></a></span>
             </template>

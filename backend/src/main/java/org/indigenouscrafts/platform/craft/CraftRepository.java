@@ -5,6 +5,8 @@ import java.util.Optional;
 
 import org.indigenouscrafts.platform.craft.dto.MapRow;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
@@ -17,6 +19,11 @@ public interface CraftRepository extends JpaRepository<Craft, Long>, JpaSpecific
 
     // Detail page: a removed craft must not be visible, so the status is part of the query.
     Optional<Craft> findByIdAndStatus(Long id, Craft.Status status);
+
+    // Profile page (#47): a user's published crafts.
+    Page<Craft> findByCreatedByIdAndStatus(Long userId, Craft.Status status, Pageable pageable);
+
+    long countByCreatedByIdAndStatus(Long userId, Craft.Status status);
 
     // Map page (#39): every (craft, place) pair of published crafts, in ONE query.
     // "select new" builds the records directly, without loading whole Craft objects.

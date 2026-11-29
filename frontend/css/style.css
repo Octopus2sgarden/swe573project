@@ -794,3 +794,20 @@ h1 { font-size: 2.6rem; line-height: 1.15; }
 .comment-meta .link-btn { margin-left: auto; width: auto; padding: 0; border: 0; background: none; color: var(--rose-ink); font-size: 0.85rem; }
 .comment-form textarea { background: #fff; }
 .comment-form button { width: auto; }
+
+/* Profile (#47) */
+a.avatar { text-decoration: none; }
+a.avatar:hover { background: #D9DFF0; }
+.profile-head { display: flex; gap: 1.5rem; align-items: flex-start; margin: 2.5rem 0 1.5rem; }
+.avatar.big { width: 5rem; height: 5rem; flex: 0 0 5rem; font-size: 1.7rem; background: #E2E6F0; }
+.profile-head h1 { margin-bottom: 0.2rem; }
+.profile-bio { max-width: 40rem; margin: 0.75rem 0; white-space: pre-line; line-height: 1.6; }
+.small-btn { width: auto; padding: 0.3rem 0.9rem; font-size: 0.9rem; }
+.profile-form { max-width: 36rem; padding: 1.25rem; background: #fff; border: 1px solid var(--line); border-radius: 12px; margin-bottom: 1.5rem; }
+.profile-form textarea, .profile-form input { background: #fff; }
+.form-buttons { display: flex; gap: 0.5rem; justify-content: flex-end; }
+.form-buttons button { width: auto; margin: 0; }
+.profile-tabs { display: flex; gap: 0.4rem; margin: 1rem 0 0.5rem; border-bottom: 1px solid var(--line); padding-bottom: 0.75rem; }
+.profile-tabs button { width: auto; margin: 0; padding: 0.35rem 1rem; font-size: 0.95rem;
+  background: transparent; color: var(--indigo); border: 1px solid var(--line); border-radius: 999px; }
+.profile-tabs button[aria-pressed="true"] { background: var(--indigo); color: #fff; border-color: var(--indigo); }
