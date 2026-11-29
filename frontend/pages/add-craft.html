@@ -374,6 +374,20 @@
           <small class="field-help">JPG, PNG or WebP, up to 5 MB each. The first photo is the cover.</small>
           <small class="field-error" x-show="photoError" x-text="photoError"></small>
 
+          <!-- #56: links only; YouTube and Vimeo play on the craft page -->
+          <p class="box-title spaced">Videos <span class="optional">(optional)</span></p>
+          <template x-for="(v, i) in f.videos" :key="i">
+            <div class="video-row">
+              <input type="url" x-model="v.url" maxlength="500" placeholder="https://www.youtube.com/watch?v=…" aria-label="Video link">
+              <input type="text" x-model="v.title" maxlength="200" placeholder="Title, e.g. Making a hatip pattern" aria-label="Video title">
+              <button type="button" class="chip-remove" @click="f.videos.splice(i, 1)" aria-label="Remove video">×</button>
+            </div>
+          </template>
+          <small class="field-error" x-show="err('videos')" x-text="err('videos')"></small>
+          <button type="button" class="secondary outline small-btn" x-show="f.videos.length < 10"
+                  @click="f.videos.push({ url: '', title: '' })">+ Add a video link</button>
+          <small class="field-help">A video shows the technique better than words: a master at work, a workshop visit.</small>
+
           <p class="box-title spaced">Locations on the map</p>
           <div class="picker-box" @click.outside="placeResults = []">
             <input type="search" x-model="placeQuery" placeholder="Search a place or address, then press Enter"

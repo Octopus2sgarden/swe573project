@@ -352,6 +352,30 @@ class CraftServiceTest {
     }
 
     @Test
+    void update_savesVideoLinksInOrder_trimmed() {
+        Craft ebru = craftOwnedBy(7L, 42L);
+        when(craftRepository.findByIdAndStatus(7L, Craft.Status.PUBLISHED)).thenReturn(Optional.of(ebru));
+        when(termRepository.findAllById(anyIterable())).thenReturn(List.of(paperMarbling));
+        CreateCraftRequest base = request(List.of(48L), null, null, null, null, null);
+        CreateCraftRequest withVideos = new CreateCraftRequest(base.name(), base.localName(), base.altNames(),
+                base.description(), base.culturalRelevance(), base.history(), base.heritageRecognition(),
+                base.distinctiveFeatures(), base.transmission(), base.dyeMaking(), base.parentCraftId(), base.shape(),
+                base.lengthUnit(), base.weightUnit(), base.sizeNote(), base.dimensions(), base.steps(),
+                base.categoryIds(), base.materialIds(), base.techniqueIds(), base.toolIds(), base.colorIds(),
+                base.periodIds(), base.regions(), base.tags(), null, List.of(
+                        new CreateCraftRequest.VideoInput(" https://youtu.be/abc ", " Hatip ebrusu "),
+                        new CreateCraftRequest.VideoInput("https://vimeo.com/123", "")));
+
+        craftService.update(7L, withVideos, 42L);
+
+        assertEquals(2, ebru.getVideos().size());
+        assertEquals("https://youtu.be/abc", ebru.getVideos().get(0).getUrl());
+        assertEquals("Hatip ebrusu", ebru.getVideos().get(0).getTitle());
+        assertEquals(2, ebru.getVideos().get(1).getSortOrder());
+        assertNull(ebru.getVideos().get(1).getTitle());
+    }
+
+    @Test
     void update_unknownPlaceId_isRejected() {
         Craft ebru = craftOwnedBy(7L, 42L);
         when(craftRepository.findByIdAndStatus(7L, Craft.Status.PUBLISHED)).thenReturn(Optional.of(ebru));
@@ -392,7 +416,7 @@ class CraftServiceTest {
                 r.culturalRelevance(), r.history(), r.heritageRecognition(), r.distinctiveFeatures(),
                 r.transmission(), r.dyeMaking(), r.parentCraftId(), r.shape(), r.lengthUnit(), r.weightUnit(),
                 r.sizeNote(), r.dimensions(), r.steps(), r.categoryIds(), r.materialIds(), r.techniqueIds(),
-                r.toolIds(), r.colorIds(), r.periodIds(), r.regions(), r.tags(), locations);
+                r.toolIds(), r.colorIds(), r.periodIds(), r.regions(), r.tags(), locations, r.videos());
     }
 
     /** A saved craft (with id) whose owner has the given user id. */
@@ -409,7 +433,7 @@ class CraftServiceTest {
                 r.culturalRelevance(), r.history(), r.heritageRecognition(), r.distinctiveFeatures(),
                 r.transmission(), r.dyeMaking(), parentId, r.shape(), r.lengthUnit(), r.weightUnit(),
                 r.sizeNote(), r.dimensions(), r.steps(), r.categoryIds(), r.materialIds(), r.techniqueIds(),
-                r.toolIds(), r.colorIds(), r.periodIds(), r.regions(), r.tags(), r.locations());
+                r.toolIds(), r.colorIds(), r.periodIds(), r.regions(), r.tags(), r.locations(), r.videos());
     }
 
     /** An Ebru craft with two steps; the rest varies per test. */
@@ -423,7 +447,7 @@ class CraftServiceTest {
                 Craft.Shape.FLAT, lengthUnit, null, null, dimensions,
                 List.of("Prepare the size from gum tragacanth.", "Sprinkle the paints."),
                 categoryIds, materialIds, null, null, null, null, regions,
-                tags, null);
+                tags, null, null);
     }
 
     private static OntologyTerm term(Long id, Vocabulary vocabulary, String slug) {

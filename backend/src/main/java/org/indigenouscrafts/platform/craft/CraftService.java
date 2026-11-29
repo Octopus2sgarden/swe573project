@@ -131,6 +131,7 @@ public class CraftService {
         craft.replaceTerms(resolveTerms(request));
         craft.replaceTags(resolveTags(request.tags()));
         craft.replaceLocations(resolveLocations(request.locations(), userId));
+        craft.replaceVideos(videos(request.videos()));
     }
 
     /**
@@ -342,6 +343,15 @@ public class CraftService {
             throw new InvalidCraftException(field, "Term " + id + " is not a " + vocabulary + " term.");
         }
         return term;
+    }
+
+    // ---- video links (#56) ----
+    private static List<CraftVideo> videos(List<CreateCraftRequest.VideoInput> inputs) {
+        List<CraftVideo> videos = new ArrayList<>();
+        for (CreateCraftRequest.VideoInput in : orEmpty(inputs)) {
+            videos.add(new CraftVideo(videos.size() + 1, in.url().strip(), trimToNull(in.title())));
+        }
+        return videos;
     }
 
     // ---- places on the map (#39) ----------------------------------------------

@@ -118,6 +118,12 @@ public class Craft {
     @OrderBy("stepNo ASC")
     private List<ProductionStep> steps = new ArrayList<>();
 
+    // Video links (#56), in the order the user gave them.
+    @ElementCollection
+    @CollectionTable(name = "craft_video", joinColumns = @JoinColumn(name = "craft_id"))
+    @OrderBy("sortOrder ASC")
+    private List<CraftVideo> videos = new ArrayList<>();
+
     // Category, materials, techniques, tools, colors, regions and periods.
     @ElementCollection
     @CollectionTable(name = "craft_term", joinColumns = @JoinColumn(name = "craft_id"))
@@ -169,6 +175,12 @@ public class Craft {
         }
     }
 
+    /** Replaces all video links; keeps the given order. */
+    public void replaceVideos(List<CraftVideo> newVideos) {
+        videos.clear();
+        videos.addAll(newVideos);
+    }
+
     public void replaceDimensions(List<CraftDimension> newDimensions) {
         dimensions.clear();
         dimensions.addAll(newDimensions);
@@ -211,6 +223,7 @@ public class Craft {
     public Instant getUpdatedAt() { return updatedAt; }
     public List<CraftDimension> getDimensions() { return dimensions; }
     public List<ProductionStep> getSteps() { return steps; }
+    public List<CraftVideo> getVideos() { return videos; }
     public List<CraftTerm> getTerms() { return terms; }
     public List<Tag> getTags() { return tags; }
     public List<CraftLocation> getLocations() { return locations; }
