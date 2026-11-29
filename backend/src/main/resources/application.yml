@@ -26,6 +26,19 @@ spring:
 
 server:
   port: ${SERVER_PORT:8080}
+
+# API documentation. Both paths start with /api/ so Nginx forwards them to the backend,
+# exactly like the REST endpoints (no Nginx change needed).
+#   Swagger UI:   /api/swagger-ui.html
+#   OpenAPI JSON: /api/v3/api-docs
+springdoc:
+  api-docs:
+    path: /api/v3/api-docs
+  swagger-ui:
+    path: /api/swagger-ui.html
+    # Sort endpoints alphabetically inside each group, so they are easy to find.
+    operations-sorter: alpha
+    tags-sorter: alpha
 app:
   jwt:
     # Base64-encoded HMAC key, at least 32 bytes. Comes from .env, never committed.
