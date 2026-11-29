@@ -10,6 +10,7 @@ import static org.mockito.ArgumentMatchers.anyIterable;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -24,6 +25,11 @@ import org.indigenouscrafts.platform.craft.dto.CreateCraftRequest;
 import org.indigenouscrafts.platform.craft.dto.PageResponse;
 import org.indigenouscrafts.platform.craft.dto.CreateCraftRequest.DimensionInput;
 import org.indigenouscrafts.platform.craft.dto.CreateCraftRequest.RegionInput;
+import org.indigenouscrafts.platform.craft.dto.CreateCraftRequest.LocationInput;
+import org.indigenouscrafts.platform.craft.dto.MapMarker;
+import org.indigenouscrafts.platform.craft.dto.MapRow;
+import org.indigenouscrafts.platform.location.Location;
+import org.indigenouscrafts.platform.location.LocationRepository;
 import org.indigenouscrafts.platform.ontology.OntologyTerm;
 import org.indigenouscrafts.platform.ontology.OntologyTerm.Vocabulary;
 import org.indigenouscrafts.platform.ontology.OntologyTermRepository;
@@ -50,6 +56,7 @@ class CraftServiceTest {
     @Mock private TagRepository tagRepository;
     @Mock private UserRepository userRepository;
     @Mock private CraftImageRepository imageRepository;
+    @Mock private LocationRepository locationRepository;
 
     @InjectMocks
     private CraftService craftService;
@@ -250,7 +257,92 @@ class CraftServiceTest {
         assertEquals(Craft.Status.REMOVED, ebru.getStatus());
     }
 
+    // ---- places on the map (#39) -----------------------------------------------
+
+    @Test
+    void update_savesNewPlace_reusesExistingOne_andDropsDuplicateRole() {
+        Craft ebru = craftOwnedBy(7L, 42L);
+        when(craftRepository.findByIdAndStatus(7L, Craft.Status.PUBLISHED)).thenReturn(Optional.of(ebru));
+        when(termRepository.findAllById(anyIterable())).thenReturn(List.of(paperMarbling));
+        Location museum = new Location("Museum", "Türkiye", "Istanbul", 41.0, 28.9, 1L);
+        ReflectionTestUtils.setField(museum, "id", 5L);
+        when(locationRepository.findById(5L)).thenReturn(Optional.of(museum));
+        when(locationRepository.save(any(Location.class))).thenAnswer(call -> {
+            Location l = call.getArgument(0);
+            ReflectionTestUtils.setField(l, "id", 6L);
+            return l;
+        });
+        List<LocationInput> places = List.of(
+                new LocationInput(5L, "Museum", null, null, 41.0, 28.9, CraftLocation.Role.EXHIBITED, null),
+                new LocationInput(5L, "Museum", null, null, 41.0, 28.9, CraftLocation.Role.EXHIBITED, null), // twice
+                new LocationInput(null, " Workshop ", "Türkiye", null, 38.4, 27.1, CraftLocation.Role.LEARNED, " Courses "));
+
+        craftService.update(7L, withLocations(request(List.of(48L), null, null, null, null, null), places), 42L);
+
+        assertEquals(2, ebru.getLocations().size());
+        assertEquals(museum, ebru.getLocations().get(0).getLocation());          // reused, not copied
+        CraftLocation workshop = ebru.getLocations().get(1);
+        assertEquals("Workshop", workshop.getLocation().getName());               // trimmed
+        assertEquals("Courses", workshop.getNote());
+        assertEquals(42L, workshop.getLocation().getCreatedBy());
+    }
+
+    @Test
+    void update_newPlaceWithTwoRoles_isSavedOnce() {
+        Craft ebru = craftOwnedBy(7L, 42L);
+        when(craftRepository.findByIdAndStatus(7L, Craft.Status.PUBLISHED)).thenReturn(Optional.of(ebru));
+        when(termRepository.findAllById(anyIterable())).thenReturn(List.of(paperMarbling));
+        when(locationRepository.save(any(Location.class))).thenAnswer(call -> call.getArgument(0));
+        List<LocationInput> places = List.of(
+                new LocationInput(null, "Workshop", null, null, 38.4, 27.1, CraftLocation.Role.PRACTICED, null),
+                new LocationInput(null, "Workshop", null, null, 38.4, 27.1, CraftLocation.Role.BOUGHT, null));
+
+        craftService.update(7L, withLocations(request(List.of(48L), null, null, null, null, null), places), 42L);
+
+        verify(locationRepository, times(1)).save(any(Location.class));
+        assertEquals(2, ebru.getLocations().size());
+        assertEquals(ebru.getLocations().get(0).getLocation(), ebru.getLocations().get(1).getLocation());
+    }
+
+    @Test
+    void update_unknownPlaceId_isRejected() {
+        Craft ebru = craftOwnedBy(7L, 42L);
+        when(craftRepository.findByIdAndStatus(7L, Craft.Status.PUBLISHED)).thenReturn(Optional.of(ebru));
+        when(termRepository.findAllById(anyIterable())).thenReturn(List.of(paperMarbling));
+        when(locationRepository.findById(99L)).thenReturn(Optional.empty());
+        List<LocationInput> places = List.of(
+                new LocationInput(99L, "Gone", null, null, 0.0, 0.0, CraftLocation.Role.SEEN, null));
+
+        InvalidCraftException ex = assertThrows(InvalidCraftException.class,
+                () -> craftService.update(7L, withLocations(request(List.of(48L), null, null, null, null, null), places), 42L));
+        assertEquals("locations", ex.getField());
+    }
+
+    @Test
+    void mapMarkers_addCoverPhotos() {
+        when(craftRepository.findMapRows(Craft.Status.PUBLISHED)).thenReturn(List.of(
+                new MapRow(7L, "Ebru", 5L, "Museum", "Türkiye", 41.0, 28.9, CraftLocation.Role.EXHIBITED)));
+        Craft ebru = craftOwnedBy(7L, 42L);
+        CraftImage cover = new CraftImage(ebru, 42L, "crafts/7/a.jpg", "image/jpeg", 10, null, null, true, 1);
+        ReflectionTestUtils.setField(cover, "id", 100L);
+        when(imageRepository.findCoversByCraftIds(List.of(7L))).thenReturn(List.of(cover));
+
+        List<MapMarker> markers = craftService.mapMarkers();
+
+        assertEquals(1, markers.size());
+        assertEquals("/api/images/100", markers.get(0).coverUrl());
+        assertEquals(41.0, markers.get(0).latitude());
+    }
+
     // ---- helpers -------------------------------------------------------------
+
+    private static CreateCraftRequest withLocations(CreateCraftRequest r, List<LocationInput> locations) {
+        return new CreateCraftRequest(r.name(), r.localName(), r.altNames(), r.description(),
+                r.culturalRelevance(), r.history(), r.heritageRecognition(), r.distinctiveFeatures(),
+                r.transmission(), r.dyeMaking(), r.parentCraftId(), r.shape(), r.lengthUnit(), r.weightUnit(),
+                r.sizeNote(), r.dimensions(), r.steps(), r.categoryIds(), r.materialIds(), r.techniqueIds(),
+                r.toolIds(), r.colorIds(), r.periodIds(), r.regions(), r.tags(), locations);
+    }
 
     /** A saved craft (with id) whose owner has the given user id. */
     private static Craft craftOwnedBy(Long craftId, Long ownerId) {
@@ -266,7 +358,7 @@ class CraftServiceTest {
                 r.culturalRelevance(), r.history(), r.heritageRecognition(), r.distinctiveFeatures(),
                 r.transmission(), r.dyeMaking(), parentId, r.shape(), r.lengthUnit(), r.weightUnit(),
                 r.sizeNote(), r.dimensions(), r.steps(), r.categoryIds(), r.materialIds(), r.techniqueIds(),
-                r.toolIds(), r.colorIds(), r.periodIds(), r.regions(), r.tags());
+                r.toolIds(), r.colorIds(), r.periodIds(), r.regions(), r.tags(), r.locations());
     }
 
     /** An Ebru craft with two steps; the rest varies per test. */
@@ -280,7 +372,7 @@ class CraftServiceTest {
                 Craft.Shape.FLAT, lengthUnit, null, null, dimensions,
                 List.of("Prepare the size from gum tragacanth.", "Sprinkle the paints."),
                 categoryIds, materialIds, null, null, null, null, regions,
-                tags);
+                tags, null);
     }
 
     private static OntologyTerm term(Long id, Vocabulary vocabulary, String slug) {

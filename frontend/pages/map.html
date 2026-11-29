@@ -7,20 +7,89 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya:wght@500;700&family=Alegreya+Sans:ital,wght@0,400;0,600;1,400&display=swap">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
   <link rel="stylesheet" href="/css/style.css?v=4">
   <script src="/js/config.js"></script>
   <script src="/js/api.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="/js/places.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3/dist/cdn.min.js"></script>
 </head>
 <body>
   <header id="site-header"></header>
 
-  <main class="container">
+  <!-- Map of crafts (#39, FR-5.6): every place where a craft is practiced, seen, bought, learned or exhibited. -->
+  <main class="container" x-data="mapPage()" x-init="load()">
     <h1>Map</h1>
-    <p>The map of crafts will be added in M4 (#42).</p>
+    <p class="intro">Where crafts are practiced, where you can see, buy or learn them. Click a pin to see the crafts there.</p>
+
+    <div class="role-filter" role="group" aria-label="Show places">
+      <button type="button" :aria-pressed="role === ''" @click="setRole('')">All places</button>
+      <template x-for="(label, key) in places.roleShort" :key="key">
+        <button type="button" :aria-pressed="role === key" @click="setRole(key)" x-text="label"></button>
+      </template>
+    </div>
+
+    <div id="crafts-map" class="big-map"></div>
+    <p class="field-help" x-text="summary()"></p>
+    <p x-show="error" class="status-down" x-text="error"></p>
   </main>
 
   <footer id="site-footer"></footer>
   <script src="/js/layout.js"></script>
+  <script>
+    function mapPage() {
+      let map, layer;   // Leaflet objects are kept outside Alpine's reactive data
+      return {
+        markers: [],
+        role: "",
+        error: "",
+        async load() {
+          map = places.createMap("crafts-map");
+          layer = L.layerGroup().addTo(map);
+          const r = await api.get("/crafts/map");
+          if (!r.ok) { this.error = "The map could not be loaded. Try again in a moment."; return; }
+          this.markers = r.body;
+          this.draw(true);
+        },
+        setRole(role) { this.role = role; this.draw(false); },
+        // One pin per place; its popup lists every craft there (a museum can show many crafts).
+        groups() {
+          const byPlace = new Map();
+          for (const m of this.markers) {
+            if (this.role && m.role !== this.role) continue;
+            if (!byPlace.has(m.locationId)) byPlace.set(m.locationId, { ...m, crafts: [] });
+            const g = byPlace.get(m.locationId);
+            const known = g.crafts.find((c) => c.id === m.craftId);
+            if (known) known.roles.push(m.role);
+            else g.crafts.push({ id: m.craftId, name: m.craftName, cover: m.coverUrl, roles: [m.role] });
+          }
+          return [...byPlace.values()];
+        },
+        draw(fit) {
+          layer.clearLayers();
+          const groups = this.groups();
+          for (const g of groups) {
+            L.marker([g.latitude, g.longitude]).bindPopup(this.popup(g), { maxWidth: 280 }).addTo(layer);
+          }
+          if (fit) places.fit(map, groups.map((g) => [g.latitude, g.longitude]));
+        },
+        popup(g) {
+          const e = places.escape;
+          const crafts = g.crafts.map((c) => `
+            <li>${c.cover ? `<img src="${e(c.cover)}" alt="">` : ""}
+              <span><a href="/pages/craft.html?id=${encodeURIComponent(c.id)}">${e(c.name)}</a><br>
+              <small>${c.roles.map((r) => e(places.roles[r])).join(", ")}</small></span></li>`).join("");
+          return `<strong>${e(g.locationName)}</strong>${g.country ? `<br><small>${e(g.country)}</small>` : ""}
+                  <ul class="popup-crafts">${crafts}</ul>`;
+        },
+        summary() {
+          const groups = this.groups();
+          const crafts = new Set(groups.flatMap((g) => g.crafts.map((c) => c.id))).size;
+          return `${groups.length} places, ${crafts} crafts.`;
+        },
+      };
+    }
+  </script>
 </body>
 </html>

@@ -9,7 +9,10 @@ import org.indigenouscrafts.platform.craft.Craft.WeightUnit;
 import org.indigenouscrafts.platform.craft.CraftDimension;
 import org.indigenouscrafts.platform.craft.CraftTerm.RegionRole;
 
+import org.indigenouscrafts.platform.craft.CraftLocation;
+
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
@@ -53,13 +56,30 @@ public record CreateCraftRequest(
         List<@NotNull Long> periodIds,
         List<@Valid RegionInput> regions,
 
-        List<@NotBlank @Size(max = 50) String> tags) {
+        List<@NotBlank @Size(max = 50) String> tags,
+
+        @Size(max = 20) List<@Valid LocationInput> locations) {
 
     /** One size value, e.g. WIDTH 30–50 (valueTo only for a range). */
     public record DimensionInput(
             @NotNull CraftDimension.Type type,
             @NotNull @DecimalMin("0") BigDecimal valueFrom,
             @DecimalMin("0") BigDecimal valueTo) {
+    }
+
+    /**
+     * A place on the map (#39). locationId = reuse a place that already exists (its other fields
+     * are then ignored); without it a new place is created from name and coordinates.
+     */
+    public record LocationInput(
+            Long locationId,
+            @NotBlank @Size(max = 120) String name,
+            @Size(max = 80) String country,
+            @Size(max = 80) String region,
+            @NotNull @DecimalMin("-90") @DecimalMax("90") Double latitude,
+            @NotNull @DecimalMin("-180") @DecimalMax("180") Double longitude,
+            @NotNull CraftLocation.Role role,
+            @Size(max = 200) String note) {
     }
 
     /** A region term with its role: where the craft comes from, is practiced or spread to. */

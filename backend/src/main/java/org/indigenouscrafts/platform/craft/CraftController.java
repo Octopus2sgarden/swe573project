@@ -1,11 +1,13 @@
 package org.indigenouscrafts.platform.craft;
 
 import java.net.URI;
+import java.util.List;
 import java.util.Map;
 
 import org.indigenouscrafts.platform.craft.dto.CraftDetail;
 import org.indigenouscrafts.platform.craft.dto.CraftSummary;
 import org.indigenouscrafts.platform.craft.dto.CreateCraftRequest;
+import org.indigenouscrafts.platform.craft.dto.MapMarker;
 import org.indigenouscrafts.platform.craft.dto.PageResponse;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -49,6 +51,12 @@ public class CraftController {
     public PageResponse<CraftSummary> list(@RequestParam(defaultValue = "0") int page,
                                            @RequestParam(defaultValue = "12") int size) {
         return craftService.list(page, size);
+    }
+
+    // Map page (#39). Open to guests, like the list. /map is matched before /{id} because it is a fixed path.
+    @GetMapping("/map")
+    public List<MapMarker> map() {
+        return craftService.mapMarkers();
     }
 
     @GetMapping("/{id}")
