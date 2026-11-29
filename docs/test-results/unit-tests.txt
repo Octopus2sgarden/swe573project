@@ -1,0 +1,34 @@
+Unit test results – Indigenous Crafts Platform, release 0.2.0-beta (milestone-2)
+
+Source: GitHub Actions, workflow "CI" (.github/workflows/ci.yml), job "backend-tests", step "mvn -B test"
+Run: push to main, "Merge pull request #93 from Octopus2sgarden/api-docs" (commit 6aeaa54), 2026-11-29 21:30 UTC
+Full log (all test classes and methods): https://github.com/Octopus2sgarden/swe573project/actions
+
+Tests per class (count of @Test methods):
+  CraftServiceTest            21
+  OntologyServiceTest          7
+  CraftImageServiceTest        6
+  FavoriteServiceTest          5
+  AdminServiceTest             5
+  LoginServiceTest             4
+  CommentServiceTest           4
+  RegistrationServiceTest      3
+  ProfileServiceTest           3
+  HealthControllerTest         2
+  CurrentUserConverterTest     2
+  AdminUserServiceTest         1
+  ---------------------------------
+  Total                       63
+
+Maven output (end of the step):
+
+[INFO] Results:
+[INFO]
+[INFO] Tests run: 63, Failures: 0, Errors: 0, Skipped: 0
+[INFO]
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD SUCCESS
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  19.576 s
+[INFO] Finished at: 2026-11-29T21:30:57Z
+[INFO] ------------------------------------------------------------------------

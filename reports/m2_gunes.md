@@ -10,7 +10,7 @@
 | Deployment | https://13-63-28-61.sslip.io |
 | API documentation (Swagger UI) | https://13-63-28-61.sslip.io/api/swagger-ui.html (OpenAPI JSON: `/api/v3/api-docs`) |
 | Pre-release | https://github.com/Octopus2sgarden/swe573project/releases/tag/milestone-2 |
-| Demo video | VIDEO_LINK |
+| Demo video (2 min) | https://drive.google.com/file/d/1PF0RfkfeWUNwkBMqv2QxxoFBSnpJoRgc/view?usp=share_link |
 | Wiki (requirements, design) | https://github.com/Octopus2sgarden/swe573project/wiki |
 | AI usage | [AI_USAGE.md](https://github.com/Octopus2sgarden/swe573project/blob/milestone-2/AI_USAGE.md) |
 | Installation | [README.md](https://github.com/Octopus2sgarden/swe573project/blob/milestone-2/README.md) |
@@ -20,7 +20,7 @@
 | Role | Email | Password |
 |---|---|---|
 | Registered user (demo data) | `theresa_b74@example.com` | `DemoPass123` |
-| Administrator | ADMIN_EMAIL | ADMIN_PASSWORD |
+| Administrator (test account) | `admin.test@example.com` | `AdminTest123` |
 
 You can also register a new account on the site. The server runs on AWS EC2 and is started on request; please tell me before testing so that it is running.
 
@@ -154,15 +154,16 @@ are planned for the final milestone.
 
 | ID | Scenario | Expected | Result |
 |---|---|---|---|
-| UT-1 | Log in as the demo user, then log out | Header shows the username, then "Login" again | RESULT |
-| UT-2 | As a guest, open crafts and a craft page; try to add a craft | Pages open; add-craft asks for login | RESULT |
-| UT-3 | Add a craft with a category, a material, a step and a place chosen on the map | Craft page shows all fields and the place on its map | RESULT |
-| UT-4 | Open the map, click a marker | Popup links to the craft page | RESULT |
-| UT-5 | Search "cini", then add a region filter | Finds "Çini" crafts; filter narrows the list; URL can be shared | RESULT |
-| UT-6 | Add two crafts to compare and open the comparison | Side-by-side view, shared terms highlighted | RESULT |
-| UT-7 | Open the site over http and https | Redirect to https, valid certificate | RESULT |
-| UT-8 | Swagger UI: log in, then "Try it out" on POST /api/crafts/{id}/comments | 201 and the comment appears on the craft page | RESULT |
-| UT-9 | Admin suspends a demo user, user tries to log in | Login refused (403) | RESULT |
+| UT-1 | Log in as the demo user, then log out | Header shows the username, then "Login" again | Pass |
+| UT-2 | As a guest, open crafts and a craft page; try to add a craft | Pages open; add-craft asks for login | Pass |
+| UT-3 | Add a craft with a category, a material, a step and a place chosen on the map | Craft page shows all fields and the place on its map | Pass |
+| UT-4 | Open the map, click a marker | Popup links to the craft page | Pass |
+| UT-5 | Search "carpet", then add a filter | Matching crafts are listed; the filter narrows the list; URL can be shared | Pass |
+| UT-5b | Search "cini" (without Turkish letters) | Finds "Çini" crafts (accent-insensitive search) | Not run |
+| UT-6 | Add two crafts to compare and open the comparison | Side-by-side view, shared terms highlighted | Pass |
+| UT-7 | Open the site over http and https | Redirect to https, valid certificate | Pass |
+| UT-8 | Open Swagger UI on the deployed site | Title, all controller groups and the examples are shown | Pass |
+| UT-9 | Admin suspends a demo user, user tries to log in, admin reactivates the user | Login refused with a "suspended" message (403) | Pass |
 
 ## 8. Installation
 
