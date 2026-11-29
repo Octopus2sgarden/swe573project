@@ -25,6 +25,8 @@ function craftForm() {
   ];
   const regionVocab = { key: "regions", vocab: "REGION", role: true };
   const searchKeys = [...chipVocabs.map((v) => v.key), "regions"];
+  // Leaflet objects stay outside Alpine's data: Alpine wraps data in proxies, which confuse Leaflet.
+  let formMap, placesLayer, draftMarker;
 
   return {
     state: "loading",     // loading | guest | ready | missing | forbidden
@@ -66,7 +68,11 @@ function craftForm() {
         { type: "WEIGHT", label: "Weight", note: "(in g)" },
       ].map((d) => ({ ...d, from: "", to: "" })),
       tags: [],
+      locations: [],       // places on the map (#39): { locationId?, name, country, region, latitude, longitude, role, note }
     },
+    knownPlaces: [],       // places already on the map, so two crafts at one museum share it
+    placeQuery: "", placeResults: [], placeSearching: false, placeError: "",
+    draft: null,           // the place being added: set by a search result or a click on the map
     photos: [],            // new: { file, url (preview), caption, credit }; saved: { id, url, caption, credit, saved: true }
     removedPhotoIds: [],   // saved photos the user removed; deleted on save
     photoError: "",
@@ -95,6 +101,17 @@ function craftForm() {
       if (this.editId) await this.loadCraft(user);
       // Show the form only now: in edit mode it would flash empty before the craft is filled in.
       if (this.state === "loading") this.state = "ready";
+      // The map needs a visible box to measure, so it is created after the form is shown.
+      if (this.state === "ready") this.$nextTick(() => this.initMap());
+      const m = await api.get("/crafts/map");
+      if (m.ok) {
+        const seen = new Map();
+        for (const x of m.body) {
+          seen.set(x.locationId, { locationId: x.locationId, name: x.locationName, country: x.country,
+                                   region: null, latitude: x.latitude, longitude: x.longitude });
+        }
+        this.knownPlaces = [...seen.values()];
+      }
 
       // Highlight the section in the left list while scrolling.
       window.addEventListener("scroll", () => {
@@ -144,6 +161,9 @@ function craftForm() {
       this.periodId = c.periods.length ? c.periods[0].id : "";
       this.parent = c.parent;   // { id, name } or null
       this.browserOpen = false; // the category is already chosen
+
+      this.f.locations = c.locations.map((p) => ({ locationId: p.id, name: p.name, country: p.country,
+        region: p.region, latitude: p.latitude, longitude: p.longitude, role: p.role, note: p.note || "" }));
 
       this.photos = c.images.map((img) => ({ id: img.id, url: img.url, caption: text(img.caption),
                                              credit: text(img.credit), saved: true }));
@@ -245,6 +265,70 @@ function craftForm() {
       this.tagInput = "";
     },
 
+    // ---- places on the map (#39) ----
+    initMap() {
+      formMap = places.createMap("form-map");
+      placesLayer = L.layerGroup().addTo(formMap);
+      // A click on the map drops a pin for a new place; the user then gives it a name.
+      formMap.on("click", (e) => this.setDraft({ name: "", country: null, region: null,
+                                                  latitude: e.latlng.lat, longitude: e.latlng.lng }));
+      this.drawPlaces(true);
+    },
+    drawPlaces(fit) {
+      if (!formMap) return;
+      placesLayer.clearLayers();
+      for (const p of this.f.locations) {
+        L.marker([p.latitude, p.longitude], { title: p.name }).addTo(placesLayer);
+      }
+      if (fit) places.fit(formMap, this.f.locations.map((p) => [p.latitude, p.longitude]));
+    },
+    async searchPlaces() {
+      const text = this.placeQuery.trim();
+      this.placeError = "";
+      if (text.length < 2) return;
+      // Places already on the site come first: reusing them puts crafts on the same pin.
+      const known = this.knownPlaces.filter((p) => norm(p.name).includes(norm(text))).slice(0, 3);
+      this.placeSearching = true;
+      try {
+        this.placeResults = [...known, ...await places.search(text)];
+        if (!this.placeResults.length) this.placeError = "No place found. You can also click on the map.";
+      } catch {
+        this.placeResults = known;
+        this.placeError = "The address search is not available right now. Click on the map instead.";
+      }
+      this.placeSearching = false;
+    },
+    choosePlace(r) {
+      this.placeResults = [];
+      this.placeQuery = "";
+      this.setDraft(r);
+    },
+    setDraft(p) {
+      this.placeError = "";
+      this.draft = { locationId: p.locationId || null, name: p.name || "", country: p.country || null,
+                     region: p.region || null, latitude: p.latitude, longitude: p.longitude,
+                     role: "PRACTICED", note: "" };
+      if (draftMarker) draftMarker.remove();
+      draftMarker = L.circleMarker([p.latitude, p.longitude], { radius: 9, color: "#b3261e" }).addTo(formMap);
+      formMap.setView([p.latitude, p.longitude], Math.max(formMap.getZoom(), 11));
+    },
+    addPlace() {
+      const d = this.draft;
+      if (!d.name.trim()) { this.placeError = "Give the place a name, e.g. Istanbul workshop."; return; }
+      if (this.f.locations.length >= 20) { this.placeError = "A craft can have at most 20 places."; return; }
+      const same = this.f.locations.some((p) => p.role === d.role && (d.locationId ? p.locationId === d.locationId
+        : p.latitude === d.latitude && p.longitude === d.longitude));
+      if (!same) this.f.locations.push({ ...d, name: d.name.trim() });
+      this.draft = null;
+      this.placeError = "";
+      if (draftMarker) { draftMarker.remove(); draftMarker = null; }
+      this.drawPlaces(false);
+    },
+    removePlace(i) {
+      this.f.locations.splice(i, 1);
+      this.drawPlaces(false);
+    },
+
     // ---- photos (#35) ----
     addPhotos(event) {
       this.photoError = "";
@@ -309,6 +393,7 @@ function craftForm() {
         this.sel.materialIds.length, this.sel.techniqueIds.length, this.sel.regions.length, this.periodId,
         this.f.history.trim(), this.f.steps.some((s) => s.trim()), this.f.dimensions.some((d) => d.from !== ""),
         this.f.distinctiveFeatures.trim(), this.f.tags.length, this.f.transmission.trim(), this.photos.length,
+        this.f.locations.length,
       ];
       return Math.round((filled.filter(Boolean).length / filled.length) * 100);
     },
@@ -351,6 +436,9 @@ function craftForm() {
         periodIds: this.periodId ? [Number(this.periodId)] : [],
         regions: this.sel.regions.map((t) => ({ termId: t.id, role: t.role })),
         tags: this.f.tags,
+        locations: this.f.locations.map((p) => ({
+          locationId: p.locationId || null, name: p.name, country: p.country || null, region: p.region || null,
+          latitude: p.latitude, longitude: p.longitude, role: p.role, note: orNull(p.note) })),
       };
     },
 

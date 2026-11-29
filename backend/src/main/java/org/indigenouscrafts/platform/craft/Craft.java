@@ -123,6 +123,11 @@ public class Craft {
     @CollectionTable(name = "craft_term", joinColumns = @JoinColumn(name = "craft_id"))
     private List<CraftTerm> terms = new ArrayList<>();
 
+    // Places on the map (#39): where it is practiced, seen, bought, learned or exhibited.
+    @ElementCollection
+    @CollectionTable(name = "craft_location", joinColumns = @JoinColumn(name = "craft_id"))
+    private List<CraftLocation> locations = new ArrayList<>();
+
     // Tags are shared between crafts, so this is a real many-to-many relation.
     @ManyToMany
     @JoinTable(name = "craft_tag",
@@ -174,6 +179,11 @@ public class Craft {
         terms.addAll(newTerms);
     }
 
+    public void replaceLocations(List<CraftLocation> newLocations) {
+        locations.clear();
+        locations.addAll(newLocations);
+    }
+
     public void replaceTags(List<Tag> newTags) {
         tags.clear();
         tags.addAll(newTags);
@@ -203,6 +213,7 @@ public class Craft {
     public List<ProductionStep> getSteps() { return steps; }
     public List<CraftTerm> getTerms() { return terms; }
     public List<Tag> getTags() { return tags; }
+    public List<CraftLocation> getLocations() { return locations; }
 
     public void setParent(Craft parent) { this.parent = parent; }
     public void setName(String name) { this.name = name; }

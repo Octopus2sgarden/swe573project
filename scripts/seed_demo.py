@@ -31,7 +31,7 @@ from pathlib import Path
 
 from faker import Faker
 
-from demo_crafts import CRAFTS
+from demo_crafts import CRAFT_PLACES, CRAFTS, PLACES
 
 PHOTO_DIR = Path(__file__).parent / "demo_photos"
 VOCABULARIES = {
@@ -145,7 +145,23 @@ def existing_crafts(client):
             return names
 
 
-def craft_payload(c, term_ids, parent_id):
+def load_place_ids(client):
+    """place name -> id of places already on the map (#39), so a place is created only once."""
+    status, body = client.request("GET", "/crafts/map")
+    return {m["locationName"]: m["locationId"] for m in body} if status == 200 else {}
+
+
+def place_inputs(name, place_ids):
+    """The "locations" part of the craft payload. An existing place is sent with its id."""
+    result = []
+    for place, role in CRAFT_PLACES.get(name, []):
+        country, region, lat, lng = PLACES[place]
+        result.append({"locationId": place_ids.get(place), "name": place, "country": country, "region": region,
+                       "latitude": lat, "longitude": lng, "role": role, "note": None})
+    return result
+
+
+def craft_payload(c, term_ids, parent_id, place_ids):
     def ids(slugs):
         return [term_ids[s] for s in slugs]
     return {
@@ -162,6 +178,7 @@ def craft_payload(c, term_ids, parent_id):
         "colorIds": ids(c.get("colors", [])), "periodIds": ids([c["period"]] if c.get("period") else []),
         "regions": [{"termId": term_ids[s], "role": role} for s, role in c.get("regions", [])],
         "tags": c.get("tags", []),
+        "locations": place_inputs(c["name"], place_ids),
     }
 
 
@@ -212,6 +229,31 @@ def add_missing_photos(c, craft_id, by_username, reader):
     print(f"  photos {c['name']}: {count} added")
 
 
+def add_missing_places(c, craft_id, by_username, reader, term_ids, done, place_ids):
+    """For a craft that is already on the site: add its places if it has none yet (#39).
+    There is no "add a place" endpoint: the owner saves the whole craft again (PUT) with places.
+    Returns True if new places were created."""
+    if c["name"] not in CRAFT_PLACES:
+        return False
+    status, detail = reader.request("GET", f"/crafts/{craft_id}")
+    if status != 200 or detail.get("locations") is None:
+        print(f"  skip   {c['name']} places (this site has no map yet)")
+        return False
+    if detail["locations"]:
+        return False
+    owner = by_username.get(detail["author"])
+    if owner is None:
+        print(f"  skip   {c['name']} places (added by {detail['author']}, not a demo user: add them in the form)")
+        return False
+    payload = craft_payload(c, term_ids, done.get(c.get("parent")), place_ids)
+    status, body = owner.request("PUT", f"/crafts/{craft_id}", payload)
+    if status != 204:
+        print(f"  ERROR  {c['name']} places: {status} {body}")
+        return False
+    print(f"  places {c['name']}: {len(payload['locations'])} added")
+    return any(p["locationId"] is None for p in payload["locations"])
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--base", default="http://localhost:8000", help="site address (default: %(default)s)")
@@ -229,6 +271,7 @@ def main():
     print(f"{len(term_ids)} vocabulary terms, {len(done)} crafts already on the site.")
 
     by_username = {u["username"]: c for u, c in zip(users, clients)}
+    place_ids = load_place_ids(clients[0])
     rng = random.Random(args.seed)
     # Parents first, so "Kind of" can point to them.
     ordered = sorted(CRAFTS, key=lambda c: 1 if c.get("parent") else 0)
@@ -236,15 +279,20 @@ def main():
     for c in ordered:
         if c["name"] in done:
             add_missing_photos(c, done[c["name"]], by_username, clients[0])
+            if add_missing_places(c, done[c["name"]], by_username, clients[0], term_ids, done, place_ids):
+                place_ids = load_place_ids(clients[0])   # new places now have ids: reuse them
             continue
         i = rng.randrange(len(clients))
         client, user = clients[i], users[i]
-        status, body = client.request("POST", "/crafts", craft_payload(c, term_ids, done.get(c.get("parent"))))
+        payload = craft_payload(c, term_ids, done.get(c.get("parent")), place_ids)
+        status, body = client.request("POST", "/crafts", payload)
         if status != 201:
             print(f"  ERROR  {c['name']}: {status} {body}")
             continue
         done[c["name"]] = body["id"]
         added += 1
+        if any(p["locationId"] is None for p in payload["locations"]):
+            place_ids = load_place_ids(clients[0])
         photos = upload_photos(client, body["id"], c)
         print(f"  added  {c['name']} by {user['username']}" + (f", {photos} photo(s)" if photos else ""))
 

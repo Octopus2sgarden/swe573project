@@ -2,6 +2,7 @@ package org.indigenouscrafts.platform.craft;
 
 import java.util.ArrayList;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -15,9 +16,14 @@ import org.indigenouscrafts.platform.craft.dto.CraftDetail;
 import org.indigenouscrafts.platform.craft.dto.CraftSummary;
 import org.indigenouscrafts.platform.craft.dto.CreateCraftRequest;
 import org.indigenouscrafts.platform.craft.dto.ImageResponse;
+import org.indigenouscrafts.platform.craft.dto.MapMarker;
+import org.indigenouscrafts.platform.craft.dto.MapRow;
 import org.indigenouscrafts.platform.craft.dto.PageResponse;
 import org.indigenouscrafts.platform.craft.dto.CreateCraftRequest.DimensionInput;
+import org.indigenouscrafts.platform.craft.dto.CreateCraftRequest.LocationInput;
 import org.indigenouscrafts.platform.craft.dto.CreateCraftRequest.RegionInput;
+import org.indigenouscrafts.platform.location.Location;
+import org.indigenouscrafts.platform.location.LocationRepository;
 import org.indigenouscrafts.platform.ontology.OntologyTerm;
 import org.indigenouscrafts.platform.ontology.OntologyTerm.Vocabulary;
 import org.indigenouscrafts.platform.ontology.OntologyTermRepository;
@@ -47,15 +53,17 @@ public class CraftService {
     private final TagRepository tagRepository;
     private final UserRepository userRepository;
     private final CraftImageRepository imageRepository;
+    private final LocationRepository locationRepository;
 
     public CraftService(CraftRepository craftRepository, OntologyTermRepository termRepository,
                         TagRepository tagRepository, UserRepository userRepository,
-                        CraftImageRepository imageRepository) {
+                        CraftImageRepository imageRepository, LocationRepository locationRepository) {
         this.craftRepository = craftRepository;
         this.termRepository = termRepository;
         this.tagRepository = tagRepository;
         this.userRepository = userRepository;
         this.imageRepository = imageRepository;
+        this.locationRepository = locationRepository;
     }
 
     /**
@@ -69,7 +77,7 @@ public class CraftService {
         AppUser owner = userRepository.getReferenceById(userId);
         Craft craft = new Craft(owner, request.name().trim(), request.description().trim());
         craft.setStatus(Craft.Status.PUBLISHED);
-        applyRequest(craft, request);
+        applyRequest(craft, request, userId);
         return craftRepository.save(craft).getId();
     }
 
@@ -87,7 +95,7 @@ public class CraftService {
         }
         craft.setName(request.name().trim());
         craft.setDescription(request.description().trim());
-        applyRequest(craft, request);
+        applyRequest(craft, request, userId);
     }
 
     /**
@@ -106,7 +114,7 @@ public class CraftService {
     }
 
     // Used by create and update: everything except name, description, owner and status.
-    private void applyRequest(Craft craft, CreateCraftRequest request) {
+    private void applyRequest(Craft craft, CreateCraftRequest request, Long userId) {
         craft.setLocalName(trimToNull(request.localName()));
         craft.setAltNames(joinOrNull(request.altNames()));
         craft.setCulturalRelevance(trimToNull(request.culturalRelevance()));
@@ -121,6 +129,7 @@ public class CraftService {
         craft.replaceSteps(trimAll(request.steps()));
         craft.replaceTerms(resolveTerms(request));
         craft.replaceTags(resolveTags(request.tags()));
+        craft.replaceLocations(resolveLocations(request.locations(), userId));
     }
 
     /**
@@ -161,6 +170,16 @@ public class CraftService {
                 .collect(Collectors.toMap(i -> i.getCraft().getId(), i -> ImageResponse.urlOf(i.getId())));
         // Mapping happens inside the transaction, because terms and author are loaded lazily.
         return PageResponse.of(crafts, c -> CraftSummary.from(c, covers.get(c.getId())));
+    }
+
+    /** All places of published crafts for the map page (#39), each with the craft's cover photo. */
+    @Transactional(readOnly = true)
+    public List<MapMarker> mapMarkers() {
+        List<MapRow> rows = craftRepository.findMapRows(Craft.Status.PUBLISHED);
+        List<Long> craftIds = rows.stream().map(MapRow::craftId).distinct().toList();
+        Map<Long, String> covers = craftIds.isEmpty() ? Map.of() : imageRepository.findCoversByCraftIds(craftIds).stream()
+                .collect(Collectors.toMap(i -> i.getCraft().getId(), i -> ImageResponse.urlOf(i.getId())));
+        return rows.stream().map(r -> r.withCover(covers.get(r.craftId()))).toList();
     }
 
     /** One published craft with everything the detail page needs; 404 if missing or removed. */
@@ -259,6 +278,37 @@ public class CraftService {
             throw new InvalidCraftException(field, "Term " + id + " is not a " + vocabulary + " term.");
         }
         return term;
+    }
+
+    // ---- places on the map (#39) ----------------------------------------------
+
+    /**
+     * An existing place is reused by id (two crafts at the same museum share one marker);
+     * otherwise a new place is saved. A new place that comes twice in one request (same name
+     * and point, e.g. a workshop where you can watch AND buy) is saved once.
+     * The same place with the same role is kept once: (craft, place, role) is the primary key.
+     */
+    private List<CraftLocation> resolveLocations(List<LocationInput> inputs, Long userId) {
+        List<CraftLocation> links = new ArrayList<>();
+        Map<String, Location> created = new HashMap<>();
+        // Location has no equals(): two entries are "the same place" when they are the same object.
+        // That works because JPA returns one object per id inside a transaction.
+        Set<List<Object>> seen = new HashSet<>();
+        for (LocationInput in : orEmpty(inputs)) {
+            Location place;
+            if (in.locationId() != null) {
+                place = locationRepository.findById(in.locationId())
+                        .orElseThrow(() -> new InvalidCraftException("locations", "Place " + in.locationId() + " not found."));
+            } else {
+                String key = in.name().trim() + "|" + in.latitude() + "|" + in.longitude();
+                place = created.computeIfAbsent(key, k -> locationRepository.save(new Location(in.name().trim(),
+                        trimToNull(in.country()), trimToNull(in.region()), in.latitude(), in.longitude(), userId)));
+            }
+            if (seen.add(List.of(place, in.role()))) {
+                links.add(new CraftLocation(place, in.role(), trimToNull(in.note()), userId));
+            }
+        }
+        return links;
     }
 
     // ---- tags ----------------------------------------------------------------

@@ -7,17 +7,21 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya:wght@500;700&family=Alegreya+Sans:ital,wght@0,400;0,600;1,400&display=swap">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
   <link rel="stylesheet" href="/css/style.css?v=4">
   <script src="/js/config.js"></script>
   <script src="/js/api.js"></script>
   <script src="/js/crafts.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="/js/places.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3/dist/cdn.min.js"></script>
 </head>
 <!-- Layout follows docs/mockups/add-craft.png (#36). Field hints and examples: #58. -->
 <body class="page-form">
   <header id="site-header"></header>
 
-  <main class="container" x-data="craftForm()" x-init="init()">
+  <!-- Alpine calls init() by itself; x-init="init()" would run it twice. -->
+  <main class="container" x-data="craftForm()">
     <p class="breadcrumb"><a href="/pages/crafts.html">Crafts</a> / <span x-text="editId ? 'Edit craft' : 'New craft'"></span></p>
 
     <div class="page-head">
@@ -337,7 +341,7 @@
           </label>
         </section>
 
-        <!-- 5. Photos (#35). Map places come with #39. -->
+        <!-- 5. Photos (#35) and places on the map (#39) -->
         <section class="form-card" id="photos">
           <h2>5. Photos &amp; places</h2>
           <p class="card-intro">Show the craft, and mark where it can be seen, bought or learned.</p>
@@ -371,7 +375,44 @@
           <small class="field-error" x-show="photoError" x-text="photoError"></small>
 
           <p class="box-title spaced">Locations on the map</p>
-          <div class="coming">Map locations are coming in the next update. You can add them by editing the craft later.</div>
+          <div class="picker-box" @click.outside="placeResults = []">
+            <input type="search" x-model="placeQuery" placeholder="Search a place or address, then press Enter"
+                   @keydown.enter.prevent="searchPlaces()" :aria-busy="placeSearching" autocomplete="off">
+            <ul class="picker-list" x-show="placeResults.length">
+              <template x-for="(r, i) in placeResults" :key="i">
+                <li><button type="button" @click="choosePlace(r)">
+                  <span x-text="r.name"></span>
+                  <small x-text="r.locationId ? 'already on the map' : r.label"></small>
+                </button></li>
+              </template>
+            </ul>
+          </div>
+          <div id="form-map" class="small-map"></div>
+          <small class="field-help">Search for a place, or click on the map to drop a pin. Then choose what people can do there.</small>
+
+          <template x-if="draft">
+            <div class="place-draft">
+              <label>Place name
+                <input type="text" x-model="draft.name" maxlength="120" placeholder="e.g. Istanbul workshop" :readonly="!!draft.locationId"></label>
+              <label>What can people do there?
+                <select x-model="draft.role">
+                  <template x-for="(label, key) in places.roles" :key="key">
+                    <option :value="key" x-text="label" :selected="draft.role === key"></option>
+                  </template>
+                </select></label>
+              <label>Note <span class="optional">(optional)</span>
+                <input type="text" x-model="draft.note" maxlength="200" placeholder="e.g. open on weekdays"></label>
+              <button type="button" @click="addPlace()">Add place</button>
+            </div>
+          </template>
+          <small class="field-error" x-show="placeError" x-text="placeError"></small>
+
+          <div class="place-chips" x-show="f.locations.length">
+            <template x-for="(p, i) in f.locations" :key="i">
+              <span class="chip"><span x-text="p.name + ' · ' + places.roles[p.role]"></span>
+                <button type="button" class="chip-remove" @click="removePlace(i)" :aria-label="'Remove ' + p.name">×</button></span>
+            </template>
+          </div>
         </section>
 
         <section class="form-card" id="sources">

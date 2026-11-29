@@ -7,6 +7,7 @@ import java.util.List;
 
 import org.indigenouscrafts.platform.craft.Craft;
 import org.indigenouscrafts.platform.craft.CraftDimension;
+import org.indigenouscrafts.platform.craft.CraftLocation;
 import org.indigenouscrafts.platform.craft.CraftTerm;
 import org.indigenouscrafts.platform.craft.CraftTerm.RegionRole;
 import org.indigenouscrafts.platform.craft.ProductionStep;
@@ -48,6 +49,7 @@ public record CraftDetail(
         List<TermRef> regions,
         List<String> tags,
         List<ImageResponse> images,
+        List<Place> locations,
         Instant createdAt,
         Instant updatedAt) {
 
@@ -58,6 +60,11 @@ public record CraftDetail(
     /** A vocabulary term on the craft. colorHex only for colors, role only for regions. */
     public record TermRef(Long id, String slug, String label, String localName,
                           String colorHex, RegionRole role) {
+    }
+
+    /** A place on the map with what you can do there (#39). */
+    public record Place(Long id, String name, String country, String region,
+                        double latitude, double longitude, CraftLocation.Role role, String note) {
     }
 
     public record Dimension(CraftDimension.Type type, BigDecimal valueFrom, BigDecimal valueTo) {
@@ -100,6 +107,12 @@ public record CraftDetail(
                 terms(craft, Vocabulary.REGION),
                 craft.getTags().stream().map(Tag::getName).toList(),
                 images,
+                craft.getLocations().stream()
+                        .map(l -> new Place(l.getLocation().getId(), l.getLocation().getName(),
+                                l.getLocation().getCountry(), l.getLocation().getRegion(),
+                                l.getLocation().getLatitude(), l.getLocation().getLongitude(),
+                                l.getRole(), l.getNote()))
+                        .toList(),
                 craft.getCreatedAt(),
                 craft.getUpdatedAt());
     }

@@ -7,10 +7,13 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya:wght@500;700&family=Alegreya+Sans:ital,wght@0,400;0,600;1,400&display=swap">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
   <link rel="stylesheet" href="/css/style.css?v=4">
   <script src="/js/config.js"></script>
   <script src="/js/api.js"></script>
   <script src="/js/crafts.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="/js/places.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3/dist/cdn.min.js"></script>
 </head>
 <body>
@@ -76,6 +79,18 @@
             <section x-show="c.dyeMaking"><h2>Dyes and paints</h2><p x-text="c.dyeMaking"></p></section>
             <section x-show="c.transmission"><h2>How it is passed on</h2><p x-text="c.transmission"></p></section>
             <section x-show="c.heritageRecognition"><h2>Heritage recognition</h2><p x-text="c.heritageRecognition"></p></section>
+            <!-- #39: places on a small map -->
+            <section x-show="c.locations.length">
+              <h2>Places</h2>
+              <div id="craft-map" class="small-map"></div>
+              <ul class="place-list">
+                <template x-for="p in c.locations" :key="p.id + p.role">
+                  <li><strong x-text="p.name"></strong>
+                    <span x-text="[p.country, places.roles[p.role]].filter(Boolean).join(' · ')"></span>
+                    <small x-show="p.note" x-text="p.note"></small></li>
+                </template>
+              </ul>
+            </section>
           </div>
 
           <aside class="craft-facts">
@@ -144,10 +159,19 @@
             this.c = r.body;
             this.user = await window.currentUser;
             this.state = "done";
+            if (r.body.locations.length) this.$nextTick(() => this.drawMap());
             document.title = `${r.body.name} · Indigenous Crafts Platform`;
           } catch {
             this.state = "error";
           }
+        },
+        drawMap() {
+          const map = places.createMap("craft-map");
+          for (const p of this.c.locations) {
+            L.marker([p.latitude, p.longitude]).bindPopup(
+              `<strong>${places.escape(p.name)}</strong><br>${places.escape(places.roles[p.role])}`).addTo(map);
+          }
+          places.fit(map, this.c.locations.map((p) => [p.latitude, p.longitude]));
         },
         // The buttons only hide what the user cannot do; the backend checks again (403 otherwise).
         canEdit() { return !!this.user && this.user.id === this.c.authorId; },

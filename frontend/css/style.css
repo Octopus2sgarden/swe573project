@@ -645,3 +645,27 @@ h1 { font-size: 2.6rem; line-height: 1.15; }
 
 /* Login / register: narrow centered form (wide inputs are hard to read) */
 .container.narrow { max-width: 28rem; }
+
+/* Maps (#39) */
+.big-map { height: 70vh; min-height: 420px; border-radius: 8px; border: 1px solid var(--pico-muted-border-color); z-index: 0; }
+.small-map { height: 260px; border-radius: 6px; border: 1px solid var(--pico-muted-border-color); margin-bottom: 0.75rem; z-index: 0; }
+.role-filter { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0.9rem; }
+.role-filter button { width: auto; margin: 0; padding: 0.3rem 0.8rem; font-size: 0.85rem;
+  background: transparent; color: var(--indigo); border: 1px solid var(--pico-muted-border-color); }
+.role-filter button[aria-pressed="true"] { background: var(--indigo); color: #fff; border-color: var(--indigo); }
+.popup-crafts { list-style: none; margin: 0.4rem 0 0; padding: 0; }
+.popup-crafts li { display: flex; gap: 0.5rem; align-items: center; margin: 0 0 0.4rem; list-style: none; }
+.popup-crafts img { width: 44px; height: 44px; object-fit: cover; border-radius: 4px; }
+.place-list { list-style: none; padding: 0; margin: 0; }
+.place-list li { list-style: none; margin-bottom: 0.4rem; }
+.place-list span, .place-list small { display: block; color: var(--pico-muted-color); font-size: 0.9rem; }
+.place-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.6rem; }
+.place-draft { display: grid; grid-template-columns: 2fr 1fr 2fr auto; gap: 0.5rem; align-items: end; margin-top: 0.6rem; }
+.place-draft > * { margin: 0; }
+/* Pico styles every [role=button] and img; undo that inside Leaflet maps (zoom buttons, tiles, pins). */
+.leaflet-container img { max-width: none !important; height: auto; }
+.leaflet-bar a[role="button"] { width: 30px; height: 30px; margin: 0; padding: 0; line-height: 30px; font-size: 18px;
+  border: none; border-bottom: 1px solid #ccc; border-radius: 0; background: #fff; color: #333; box-shadow: none; }
+.leaflet-bar a[role="button"]:last-child { border-bottom: none; }
+.leaflet-popup-content a { color: var(--indigo); }
+.leaflet-marker-icon[role="button"] { margin-bottom: 0; padding: 0; border: none; border-radius: 0; background: none; box-shadow: none; }
