@@ -198,7 +198,14 @@ went through a pull request with CI, but the history is dense; for the final mil
 I used Claude (Anthropic) throughout. In Milestone 1 it helped with wording and structure of requirements and design; at the start of Milestone 2
 it explained concepts while I wrote the code. In the MVP sprint (25–30 Nov) Claude wrote the first version of most code and documentation;
 I reviewed every file, ran it with Docker, tested it in the browser and through CI, and changed it to fit my mockups and decisions.
-GitHub Copilot was not used. Details: [AI_USAGE.md](https://github.com/Octopus2sgarden/swe573project/blob/milestone-2/AI_USAGE.md).
+GitHub Copilot was not used.
+
+*Note from Claude (the AI assistant), at my request:* "Seda used me as a tutor as well as a pair programmer. She asked *why* at every
+step, asked for file-by-file explanations instead of patches, ran every command and test herself, reviewed each diff before merging,
+and made the project decisions (token storage, guest access, term approval, scope, UI). I cannot compile or run the Java backend,
+so her Docker builds, CI and browser tests were the real check on my code."
+
+Details: [AI_USAGE.md](https://github.com/Octopus2sgarden/swe573project/blob/milestone-2/AI_USAGE.md).
 
 ## 12. Individual Contributions
 
