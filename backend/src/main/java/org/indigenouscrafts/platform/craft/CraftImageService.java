@@ -12,7 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
-/** Uploads and serves craft photos (#35). */
+/** Uploads, serves (#35) and deletes (#34) craft photos. */
 @Service
 public class CraftImageService {
 
@@ -75,6 +75,31 @@ public class CraftImageService {
         CraftImage image = new CraftImage(craft, userId, key, type, bytes.length,
                 trimToNull(caption), trimToNull(credit), count == 0, (int) count + 1);
         return ImageResponse.from(imageRepository.save(image));
+    }
+
+    /**
+     * Deletes a photo of a craft (edit page, #34). Only the craft's owner may do it.
+     * If it was the cover, the next photo becomes the cover, so the card never loses its picture.
+     */
+    @Transactional
+    public void delete(Long imageId, Long userId) {
+        CraftImage image = imageRepository.findById(imageId)
+                .filter(i -> i.getCraft().getStatus() == Craft.Status.PUBLISHED)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Photo not found."));
+        if (!image.getCraft().isOwnedBy(userId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the person who added the craft can remove its photos.");
+        }
+        Long craftId = image.getCraft().getId();
+        imageRepository.delete(image);
+        // flush = run the DELETE now. Otherwise JPA would run the UPDATE below first, and for a
+        // moment the craft would have two covers, which the database index does not allow.
+        imageRepository.flush();
+        if (image.isCover()) {
+            imageRepository.findByCraftIdOrderBySortOrderAscIdAsc(craftId).stream()
+                    .findFirst()
+                    .ifPresent(next -> next.setCover(true));
+        }
+        storage.delete(image.getFileKey());
     }
 
     /** The photo file for GET /api/images/{id}. Photos of removed crafts are not shown. */

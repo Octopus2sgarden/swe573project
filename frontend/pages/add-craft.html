@@ -18,21 +18,31 @@
   <header id="site-header"></header>
 
   <main class="container" x-data="craftForm()" x-init="init()">
-    <p class="breadcrumb"><a href="/pages/crafts.html">Crafts</a> / New craft</p>
+    <p class="breadcrumb"><a href="/pages/crafts.html">Crafts</a> / <span x-text="editId ? 'Edit craft' : 'New craft'"></span></p>
 
     <div class="page-head">
       <div>
-        <h1>Add a craft</h1>
+        <h1 x-text="editId ? 'Edit craft' : 'Add a craft'">Add a craft</h1>
         <p class="intro">Document a traditional craft: what it is, where it comes from and how it is made.
           Fields marked <span class="req">*</span> are required; everything else can be added later.</p>
       </div>
-      <button type="button" x-show="state === 'ready'" @click="submit()" :aria-busy="saving" :disabled="saving">Publish craft</button>
+      <button type="button" x-show="state === 'ready'" @click="submit()" :aria-busy="saving" :disabled="saving"
+              x-text="editId ? 'Save changes' : 'Publish craft'">Publish craft</button>
     </div>
 
     <p x-show="state === 'loading'" aria-busy="true">Loading…</p>
     <article x-show="state === 'guest'" class="empty">
       <p>Log in to add a craft.</p>
       <a href="/pages/login.html" role="button">Log in</a>
+    </article>
+    <!-- Edit mode (#34) -->
+    <article x-show="state === 'missing'" class="empty">
+      <p>This craft does not exist or was removed.</p>
+      <a href="/pages/crafts.html">Back to all crafts</a>
+    </article>
+    <article x-show="state === 'forbidden'" class="empty">
+      <p>Only the person who added this craft can edit it.</p>
+      <a :href="'/pages/craft.html?id=' + editId">Back to the craft</a>
     </article>
 
     <div class="add-layout" x-show="state === 'ready'">
@@ -340,8 +350,16 @@
                   <span x-text="'Photo ' + (i + 1) + (i === 0 ? ' · cover' : '')"></span>
                   <button type="button" class="link-btn" @click="removePhoto(i)">Remove</button>
                 </figcaption>
-                <input type="text" x-model="ph.caption" maxlength="200" placeholder="Caption" aria-label="Caption">
-                <input type="text" x-model="ph.credit" maxlength="200" placeholder="Credit, e.g. photo: Ayşe K." aria-label="Credit">
+                <!-- Saved photos keep their caption (editing it is not supported yet); new ones get inputs. -->
+                <template x-if="ph.saved">
+                  <small x-text="[ph.caption, ph.credit].filter(Boolean).join(' · ')"></small>
+                </template>
+                <template x-if="!ph.saved">
+                  <div>
+                    <input type="text" x-model="ph.caption" maxlength="200" placeholder="Caption" aria-label="Caption">
+                    <input type="text" x-model="ph.credit" maxlength="200" placeholder="Credit, e.g. photo: Ayşe K." aria-label="Credit">
+                  </div>
+                </template>
               </figure>
             </template>
             <label class="photo-add" x-show="photos.length < 20">
@@ -368,8 +386,8 @@
           <p x-show="progress" x-text="progress"></p>
           <p class="field-error" x-show="error" x-text="error"></p>
           <div class="submit-actions">
-            <a href="/pages/crafts.html" class="link-btn">Cancel</a>
-            <button type="submit" :aria-busy="saving" :disabled="saving">Publish craft</button>
+            <a :href="editId ? '/pages/craft.html?id=' + editId : '/pages/crafts.html'" class="link-btn">Cancel</a>
+            <button type="submit" :aria-busy="saving" :disabled="saving" x-text="editId ? 'Save changes' : 'Publish craft'">Publish craft</button>
           </div>
         </div>
       </form>

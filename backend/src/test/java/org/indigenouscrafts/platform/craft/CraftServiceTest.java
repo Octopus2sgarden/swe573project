@@ -1,6 +1,7 @@
 package org.indigenouscrafts.platform.craft;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -177,7 +178,96 @@ class CraftServiceTest {
         assertEquals(HttpStatus.NOT_FOUND, ex.getStatusCode());
     }
 
+    // ---- update and remove (#34) ---------------------------------------------
+
+    @Test
+    void update_byOwner_replacesFields() {
+        Craft ebru = craftOwnedBy(7L, 42L);
+        ebru.setCulturalRelevance("old text");
+        ebru.replaceTags(List.of(new Tag("old")));
+        when(craftRepository.findByIdAndStatus(7L, Craft.Status.PUBLISHED)).thenReturn(Optional.of(ebru));
+        when(termRepository.findAllById(anyIterable())).thenReturn(List.of(paperMarbling));
+        when(tagRepository.findByName("new")).thenReturn(Optional.empty());
+        when(tagRepository.save(any(Tag.class))).thenAnswer(call -> call.getArgument(0));
+
+        craftService.update(7L, request(List.of(48L), null, null, null, null, List.of("new")), 42L);
+
+        assertEquals("Ebru", ebru.getName());                       // trimmed
+        assertNull(ebru.getCulturalRelevance());                     // empty in the form = cleared
+        assertEquals(List.of("new"), ebru.getTags().stream().map(Tag::getName).toList());
+        assertEquals(2, ebru.getSteps().size());
+        verify(craftRepository, never()).save(any());                // dirty checking writes it
+    }
+
+    @Test
+    void update_byAnotherUser_isForbiddenAndChangesNothing() {
+        Craft ebru = craftOwnedBy(7L, 42L);
+        when(craftRepository.findByIdAndStatus(7L, Craft.Status.PUBLISHED)).thenReturn(Optional.of(ebru));
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> craftService.update(7L, request(List.of(48L), null, null, null, null, null), 99L));
+        assertEquals(HttpStatus.FORBIDDEN, ex.getStatusCode());
+        assertEquals("Old name", ebru.getName());
+    }
+
+    @Test
+    void update_parentThatIsItsOwnVariant_isRejected() {
+        Craft ebru = craftOwnedBy(7L, 42L);
+        Craft hatip = craftOwnedBy(8L, 42L);
+        hatip.setParent(ebru);                                       // Hatip ebrusu is a kind of Ebru
+        when(craftRepository.findByIdAndStatus(7L, Craft.Status.PUBLISHED)).thenReturn(Optional.of(ebru));
+        when(craftRepository.findByIdAndStatus(8L, Craft.Status.PUBLISHED)).thenReturn(Optional.of(hatip));
+        CreateCraftRequest base = request(List.of(48L), null, null, null, null, null);
+        CreateCraftRequest loop = withParent(base, 8L);              // Ebru a kind of Hatip ebrusu?
+
+        InvalidCraftException ex = assertThrows(InvalidCraftException.class,
+                () -> craftService.update(7L, loop, 42L));
+        assertEquals("parentCraftId", ex.getField());
+    }
+
+    @Test
+    void remove_byOwner_marksRemoved() {
+        Craft ebru = craftOwnedBy(7L, 42L);
+        when(craftRepository.findByIdAndStatus(7L, Craft.Status.PUBLISHED)).thenReturn(Optional.of(ebru));
+
+        craftService.remove(7L, 42L, false);
+
+        assertEquals(Craft.Status.REMOVED, ebru.getStatus());        // soft delete, the row stays
+        verify(craftRepository, never()).delete(any());
+    }
+
+    @Test
+    void remove_byAnotherUser_isForbidden_butAdminMayRemove() {
+        Craft ebru = craftOwnedBy(7L, 42L);
+        when(craftRepository.findByIdAndStatus(7L, Craft.Status.PUBLISHED)).thenReturn(Optional.of(ebru));
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> craftService.remove(7L, 99L, false));
+        assertEquals(HttpStatus.FORBIDDEN, ex.getStatusCode());
+        assertFalse(ebru.getStatus() == Craft.Status.REMOVED);
+
+        craftService.remove(7L, 99L, true);                          // admin (moderation)
+        assertEquals(Craft.Status.REMOVED, ebru.getStatus());
+    }
+
     // ---- helpers -------------------------------------------------------------
+
+    /** A saved craft (with id) whose owner has the given user id. */
+    private static Craft craftOwnedBy(Long craftId, Long ownerId) {
+        AppUser owner = AppUser.local("seda", "seda@example.com", "hash");
+        ReflectionTestUtils.setField(owner, "id", ownerId);
+        Craft craft = new Craft(owner, "Old name", "Old description.");
+        ReflectionTestUtils.setField(craft, "id", craftId);
+        return craft;
+    }
+
+    private static CreateCraftRequest withParent(CreateCraftRequest r, Long parentId) {
+        return new CreateCraftRequest(r.name(), r.localName(), r.altNames(), r.description(),
+                r.culturalRelevance(), r.history(), r.heritageRecognition(), r.distinctiveFeatures(),
+                r.transmission(), r.dyeMaking(), parentId, r.shape(), r.lengthUnit(), r.weightUnit(),
+                r.sizeNote(), r.dimensions(), r.steps(), r.categoryIds(), r.materialIds(), r.techniqueIds(),
+                r.toolIds(), r.colorIds(), r.periodIds(), r.regions(), r.tags());
+    }
 
     /** An Ebru craft with two steps; the rest varies per test. */
     private static CreateCraftRequest request(List<Long> categoryIds, List<Long> materialIds,

@@ -31,7 +31,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-/** Creates (#32), lists and shows (#33) crafts. Update and delete come in #34. */
+/** Creates (#32), lists and shows (#33), updates and removes (#34) crafts. */
 @Service
 public class CraftService {
 
@@ -68,7 +68,45 @@ public class CraftService {
         // getReferenceById does not run a SELECT; it only needs the id for the foreign key.
         AppUser owner = userRepository.getReferenceById(userId);
         Craft craft = new Craft(owner, request.name().trim(), request.description().trim());
+        craft.setStatus(Craft.Status.PUBLISHED);
+        applyRequest(craft, request);
+        return craftRepository.save(craft).getId();
+    }
 
+    /**
+     * Replaces all fields of a craft with the form's values (#34). The form always sends
+     * the whole craft, so a field left empty is cleared. Only the owner may edit.
+     * No save() call is needed: the craft is loaded in this transaction, so JPA writes
+     * the changes to the database when the transaction ends ("dirty checking").
+     */
+    @Transactional
+    public void update(Long id, CreateCraftRequest request, Long userId) {
+        Craft craft = findPublished(id);
+        if (!craft.isOwnedBy(userId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the person who added the craft can edit it.");
+        }
+        craft.setName(request.name().trim());
+        craft.setDescription(request.description().trim());
+        applyRequest(craft, request);
+    }
+
+    /**
+     * Removes a craft (#34): the owner, or an admin (moderation, FR-6).
+     * Soft delete: the row stays with status REMOVED, so the change history (#57),
+     * photos and links from other crafts keep working, and an admin could restore it.
+     * Lists, the detail page and photo URLs only show PUBLISHED crafts, so for users it is gone.
+     */
+    @Transactional
+    public void remove(Long id, Long userId, boolean admin) {
+        Craft craft = findPublished(id);
+        if (!admin && !craft.isOwnedBy(userId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the person who added the craft can remove it.");
+        }
+        craft.setStatus(Craft.Status.REMOVED);
+    }
+
+    // Used by create and update: everything except name, description, owner and status.
+    private void applyRequest(Craft craft, CreateCraftRequest request) {
         craft.setLocalName(trimToNull(request.localName()));
         craft.setAltNames(joinOrNull(request.altNames()));
         craft.setCulturalRelevance(trimToNull(request.culturalRelevance()));
@@ -77,20 +115,38 @@ public class CraftService {
         craft.setDistinctiveFeatures(trimToNull(request.distinctiveFeatures()));
         craft.setTransmission(trimToNull(request.transmission()));
         craft.setDyeMaking(trimToNull(request.dyeMaking()));
-        craft.setStatus(Craft.Status.PUBLISHED);
-
-        if (request.parentCraftId() != null) {
-            Craft parent = craftRepository.findById(request.parentCraftId())
-                    .orElseThrow(() -> new InvalidCraftException("parentCraftId", "Parent craft not found."));
-            craft.setParent(parent);
-        }
+        craft.setParent(resolveParent(craft, request.parentCraftId()));
 
         applySize(craft, request);
         craft.replaceSteps(trimAll(request.steps()));
         craft.replaceTerms(resolveTerms(request));
         craft.replaceTags(resolveTags(request.tags()));
+    }
 
-        return craftRepository.save(craft).getId();
+    /**
+     * "Kind of" must point to a published craft, and must not make a loop:
+     * Ebru → Hatip ebrusu → Ebru would never end when the page walks up the chain.
+     * A new craft (id null) cannot be anyone's parent yet, so only edits can make a loop.
+     */
+    private Craft resolveParent(Craft craft, Long parentId) {
+        if (parentId == null) {
+            return null;
+        }
+        Craft parent = craftRepository.findByIdAndStatus(parentId, Craft.Status.PUBLISHED)
+                .orElseThrow(() -> new InvalidCraftException("parentCraftId", "Parent craft not found."));
+        if (craft.getId() != null) {
+            for (Craft c = parent; c != null; c = c.getParent()) {
+                if (c.getId().equals(craft.getId())) {
+                    throw new InvalidCraftException("parentCraftId", "A craft cannot be a kind of itself or of its own variant.");
+                }
+            }
+        }
+        return parent;
+    }
+
+    private Craft findPublished(Long id) {
+        return craftRepository.findByIdAndStatus(id, Craft.Status.PUBLISHED)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Craft not found."));
     }
 
     /** Published crafts, newest first. Size is limited so nobody can ask for 10,000 rows at once. */
@@ -110,8 +166,7 @@ public class CraftService {
     /** One published craft with everything the detail page needs; 404 if missing or removed. */
     @Transactional(readOnly = true)
     public CraftDetail get(Long id) {
-        Craft craft = craftRepository.findByIdAndStatus(id, Craft.Status.PUBLISHED)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Craft not found."));
+        Craft craft = findPublished(id);
         List<ImageResponse> images = imageRepository.findByCraftIdOrderBySortOrderAscIdAsc(id).stream()
                 .map(ImageResponse::from)
                 .toList();
