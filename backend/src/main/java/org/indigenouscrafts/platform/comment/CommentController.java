@@ -2,6 +2,11 @@ package org.indigenouscrafts.platform.comment;
 
 import java.util.List;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+
 import org.indigenouscrafts.platform.security.CurrentUserConverter;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -33,6 +38,19 @@ public class CommentController {
         return commentService.list(id);
     }
 
+    // Example for the API documentation (Swagger UI). Swagger's own @RequestBody has the same name
+    // as Spring's, so it is written with its full package name here.
+    @Operation(summary = "Add a comment to a craft (login required)",
+            requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(content = @Content(
+                    examples = @ExampleObject(value = """
+                            { "body": "Beautiful work! Which natural dyes were used for the blue?" }"""))),
+            responses = {
+                    @ApiResponse(responseCode = "201", description = "Comment saved", content = @Content(
+                            examples = @ExampleObject(value = """
+                                    { "id": 41, "body": "Beautiful work! Which natural dyes were used for the blue?",
+                                      "author": "theresa_b74", "authorId": 7, "createdAt": "2026-11-30T09:15:02Z" }"""))),
+                    @ApiResponse(responseCode = "401", description = "Not logged in", content = @Content),
+                    @ApiResponse(responseCode = "404", description = "No craft with this id", content = @Content)})
     @PostMapping("/api/crafts/{id}/comments")
     @ResponseStatus(HttpStatus.CREATED)
     public CommentResponse add(@PathVariable Long id, @RequestBody NewComment request, @AuthenticationPrincipal Jwt jwt) {

@@ -1,5 +1,10 @@
 package org.indigenouscrafts.platform.craft;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+
 import java.net.URI;
 import java.util.List;
 import java.util.Map;
@@ -40,6 +45,31 @@ public class CraftController {
      * 201 Created, with the new craft's address in the Location header and its id
      * in the body. The form then opens the detail page (#33/#37) with this id.
      */
+    @Operation(summary = "Create a craft (login required)",
+            description = "Only name, description and one category are required. Term ids come from "
+                    + "GET /api/categories, /api/materials, /api/techniques, /api/colors, /api/regions ...",
+            requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(content = @Content(
+                    examples = @ExampleObject(value = """
+                            {
+                              "name": "Ebru (marbling)",
+                              "localName": "Ebru",
+                              "description": "Colours floated on thickened water are combed into patterns and taken onto paper.",
+                              "categoryIds": [3],
+                              "materialIds": [21, 24],
+                              "steps": ["Prepare the size (kitre) bath", "Sprinkle the colours", "Lay the paper and lift it"],
+                              "tags": ["paper", "istanbul"],
+                              "locations": [{ "name": "Istanbul", "country": "Türkiye",
+                                              "latitude": 41.01, "longitude": 28.97, "role": "PRACTICED" }],
+                              "videos": [{ "url": "https://www.youtube.com/watch?v=XXXXXXXXXXX", "title": "Ebru demonstration" }]
+                            }"""))),
+            responses = {
+                    @ApiResponse(responseCode = "201", description = "Created; Location header = /api/crafts/{id}",
+                            content = @Content(examples = @ExampleObject(value = "{ \"id\": 57 }"))),
+                    @ApiResponse(responseCode = "400", description = "Validation error, e.g. no category",
+                            content = @Content(examples = @ExampleObject(value = """
+                                    { "title": "Bad Request", "status": 400,
+                                      "errors": { "categoryIds": "choose at least one category" } }"""))),
+                    @ApiResponse(responseCode = "401", description = "Not logged in", content = @Content)})
     @PostMapping
     public ResponseEntity<Map<String, Long>> create(@Valid @RequestBody CreateCraftRequest request,
                                                     @AuthenticationPrincipal Jwt jwt) {
@@ -52,6 +82,20 @@ public class CraftController {
      * Example: /api/crafts?q=cini&category=12&color=300&color=301&place=BOUGHT&sort=name
      * A filter given twice (color=300&color=301) means "either of them".
      */
+    @Operation(summary = "List and search crafts (open to guests)",
+            description = "q = text search (accent-insensitive). Term filters also match narrower terms. "
+                    + "place = PRACTICED | SEEN | BOUGHT | LEARNED | EXHIBITED. sort = newest | name.",
+            responses = @ApiResponse(responseCode = "200", content = @Content(examples = @ExampleObject(
+                    summary = "GET /api/crafts?q=ebru&size=1", value = """
+                            {
+                              "items": [{
+                                "id": 12, "name": "Hatip ebrusu", "localName": "Hatip ebrusu",
+                                "excerpt": "A marbling style with small symmetrical motifs ...",
+                                "categories": ["Paper arts"], "author": "theresa_b74",
+                                "createdAt": "2026-11-28T17:42:10Z", "coverImageUrl": "/api/images/31"
+                              }],
+                              "page": 0, "size": 1, "totalItems": 3, "totalPages": 3
+                            }"""))))
     @GetMapping
     public PageResponse<CraftSummary> list(@RequestParam(required = false) String q,
                                            @RequestParam(required = false) List<Long> category,

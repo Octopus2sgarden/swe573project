@@ -26,6 +26,8 @@ public class SecurityConfig {
                         .sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/health", "/api/health", "/error").permitAll()
+                        // API documentation is public: it only describes the endpoints, it gives no access to data.
+                        .requestMatchers("/api/swagger-ui.html", "/api/swagger-ui/**", "/api/v3/api-docs/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login", "/api/auth/logout").permitAll()
                         // Guests can browse crafts and the vocabularies, but not change anything (#33).
                         .requestMatchers(HttpMethod.GET, "/api/crafts", "/api/crafts/*",
