@@ -5,17 +5,15 @@ import java.util.Optional;
 
 import org.indigenouscrafts.platform.craft.dto.MapRow;
 
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-/** Database access for crafts. Search queries come in #43. */
-public interface CraftRepository extends JpaRepository<Craft, Long> {
+/** Database access for crafts. */
+// JpaSpecificationExecutor adds findAll(Specification, Pageable): the search of #43.
+public interface CraftRepository extends JpaRepository<Craft, Long>, JpaSpecificationExecutor<Craft> {
 
-    // List page: only published crafts; sort and page size come from the Pageable.
-    Page<Craft> findByStatus(Craft.Status status, Pageable pageable);
 
     // Detail page: a removed craft must not be visible, so the status is part of the query.
     Optional<Craft> findByIdAndStatus(Long id, Craft.Status status);

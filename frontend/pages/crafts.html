@@ -11,18 +11,80 @@
   <script src="/js/config.js"></script>
   <script src="/js/api.js"></script>
   <script src="/js/crafts.js"></script>
+  <script src="/js/places.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3/dist/cdn.min.js"></script>
 </head>
 <body>
   <header id="site-header"></header>
 
-  <main class="container" x-data="craftList()" x-init="load(0)">
-    <h1>Crafts</h1>
-    <p x-show="state === 'done'" x-text="total === 1 ? '1 craft documented so far.' : total + ' crafts documented so far.'"></p>
+  <!-- List and search (#33, #43, #44). The search lives in the address (?q=…&category=…),
+       so a search can be bookmarked or shared, and the browser's Back button works. -->
+  <main class="container" x-data="craftList()">
+    <div class="list-head">
+      <h1>Crafts</h1>
+      <form class="search-bar" @submit.prevent="search()">
+        <input type="search" x-model="f.q" placeholder="Search crafts, materials, places…" aria-label="Search crafts">
+        <button type="submit">Search</button>
+        <button type="button" class="outline" @click="advanced = !advanced" :aria-expanded="advanced">
+          <span x-text="advanced ? 'Hide filters' : 'Advanced search'"></span></button>
+      </form>
+    </div>
+
+    <!-- Advanced search: one choice per vocabulary (several colors), all applied together -->
+    <section class="filter-panel" x-show="advanced">
+      <div class="filter-grid">
+        <template x-for="v in vocabs" :key="v.param">
+          <label><span x-text="v.title"></span>
+            <select x-model="f[v.param]" @change="search()">
+              <option value="">Any</option>
+              <template x-for="o in opts[v.param]" :key="o.id">
+                <option :value="String(o.id)" x-text="o.path" :selected="f[v.param] === String(o.id)"></option>
+              </template>
+            </select>
+          </label>
+        </template>
+        <label>Place on the map
+          <select x-model="f.place" @change="search()">
+            <option value="">Any</option>
+            <template x-for="(label, key) in places.roles" :key="key">
+              <option :value="key" x-text="label" :selected="f.place === key"></option>
+            </template>
+          </select>
+        </label>
+      </div>
+      <span class="filter-label">Colors</span>
+      <div class="swatches">
+        <template x-for="c in opts.color" :key="c.id">
+          <button type="button" class="swatch-btn" :style="'background:' + (c.colorHex || '#fff')" :title="c.label"
+                  :aria-label="c.label" :aria-pressed="f.color.includes(String(c.id))" @click="toggleColor(c.id)"></button>
+        </template>
+      </div>
+      <small class="field-help">A category or region includes everything under it: Ceramics also finds Çini.</small>
+    </section>
+
+    <div class="result-bar" x-show="state === 'done'">
+      <span x-text="summary()"></span>
+      <span class="active-filters">
+        <template x-for="chip in activeChips()" :key="chip.key">
+          <button type="button" class="filter-chip" @click="clear(chip)" :aria-label="'Remove filter ' + chip.text">
+            <span x-text="chip.text"></span> ×</button>
+        </template>
+        <button type="button" class="link-btn" x-show="activeChips().length > 1" @click="clearAll()">Clear all</button>
+      </span>
+      <label class="sort">Sort
+        <select x-model="f.sort" @change="search()">
+          <option value="newest">Newest first</option>
+          <option value="name">Name A–Z</option>
+        </select>
+      </label>
+    </div>
 
     <p x-show="state === 'loading'" aria-busy="true">Loading crafts…</p>
     <p x-show="state === 'error'" class="status-down">Crafts could not be loaded. Try again in a moment.</p>
-    <p x-show="state === 'done' && items.length === 0" class="empty">No crafts yet. Log in and add the first one.</p>
+    <article x-show="state === 'done' && items.length === 0" class="empty">
+      <p x-text="hasFilters() ? 'No craft matches this search. Try fewer filters or other words.' : 'No crafts yet. Log in and add the first one.'"></p>
+      <button type="button" class="outline" x-show="hasFilters()" @click="clearAll()">Clear the search</button>
+    </article>
 
     <div class="craft-grid">
       <template x-for="c in items" :key="c.id">
@@ -49,22 +111,114 @@
   <script src="/js/layout.js"></script>
   <script>
     function craftList() {
+      // One select per vocabulary; "param" is the name in the address and in the API (#43).
+      const vocabs = [
+        { param: "category", title: "Category", url: "/categories" },
+        { param: "material", title: "Material", url: "/materials" },
+        { param: "technique", title: "Technique", url: "/techniques" },
+        { param: "tool", title: "Tool", url: "/tools" },
+        { param: "region", title: "Region", url: "/regions" },
+        { param: "period", title: "Period", url: "/periods" },
+      ];
       return {
+        vocabs,
         state: "loading", items: [], page: 0, totalPages: 0, total: 0,
-        async load(page) {
+        advanced: false,
+        opts: { category: [], material: [], technique: [], tool: [], region: [], period: [], color: [] },
+        // The search form. Values are strings, like in the address bar.
+        f: { q: "", category: "", material: "", technique: "", tool: "", region: "", period: "",
+             color: [], place: "", sort: "newest" },
+
+        async init() {
+          this.readAddress();
+          // Open the panel when a filter came in the address (e.g. a category chip on the home page).
+          this.advanced = new URLSearchParams(location.search).has("advanced")
+            || vocabs.some((v) => this.f[v.param]) || this.f.color.length > 0 || !!this.f.place;
+          window.addEventListener("popstate", () => { this.readAddress(); this.load(0, false); });
+          // The term lists are needed for the selects and for the names on the filter chips.
+          const lists = [...vocabs, { param: "color", url: "/colors" }];
+          await Promise.all(lists.map(async (v) => {
+            const r = await api.get(v.url);
+            if (r.ok) this.opts[v.param] = crafts.flattenTerms(r.body);
+          }));
+          await this.load(0, false);
+        },
+
+        readAddress() {
+          const p = new URLSearchParams(location.search);
+          for (const key of ["q", "category", "material", "technique", "tool", "region", "period", "place"]) {
+            this.f[key] = p.get(key) || "";
+          }
+          this.f.color = p.getAll("color");
+          this.f.sort = p.get("sort") || "newest";
+        },
+
+        // The same parameters for the address bar and for GET /api/crafts.
+        params(page) {
+          const p = new URLSearchParams();
+          if (this.f.q.trim()) p.set("q", this.f.q.trim());
+          for (const v of vocabs) if (this.f[v.param]) p.set(v.param, this.f[v.param]);
+          for (const c of this.f.color) p.append("color", c);
+          if (this.f.place) p.set("place", this.f.place);
+          if (this.f.sort !== "newest") p.set("sort", this.f.sort);
+          if (page) p.set("page", page);
+          return p;
+        },
+
+        search() { this.load(0, true); },
+
+        async load(page, remember = true) {
           this.state = "loading";
+          const p = this.params(page);
+          if (remember) history.pushState(null, "", "?" + p.toString());
+          p.set("size", 12);
+          if (!p.has("page")) p.set("page", page);
           try {
-            const r = await api.get(`/crafts?page=${page}&size=12`);
+            const r = await api.get("/crafts?" + p.toString());
             if (!r.ok) { this.state = "error"; return; }
-            this.items = r.body.items;
-            this.page = r.body.page;
-            this.totalPages = r.body.totalPages;
-            this.total = r.body.totalItems;
-            this.state = "done";
-            window.scrollTo(0, 0);
+            Object.assign(this, { items: r.body.items, page: r.body.page,
+                                  totalPages: r.body.totalPages, total: r.body.totalItems, state: "done" });
+            if (page) window.scrollTo(0, 0);
           } catch {
             this.state = "error";
           }
+        },
+
+        toggleColor(id) {
+          const key = String(id);
+          this.f.color = this.f.color.includes(key) ? this.f.color.filter((c) => c !== key) : [...this.f.color, key];
+          this.search();
+        },
+
+        // ---- what is being searched, as removable chips ----
+        termName(param, id) {
+          const t = this.opts[param].find((o) => String(o.id) === String(id));
+          return t ? t.label : "#" + id;
+        },
+        activeChips() {
+          const chips = [];
+          if (this.f.q.trim()) chips.push({ key: "q", text: `“${this.f.q.trim()}”` });
+          for (const v of vocabs) {
+            if (this.f[v.param]) chips.push({ key: v.param, text: this.termName(v.param, this.f[v.param]) });
+          }
+          for (const c of this.f.color) chips.push({ key: "color:" + c, text: this.termName("color", c) });
+          if (this.f.place) chips.push({ key: "place", text: "Place: " + places.roleShort[this.f.place] });
+          return chips;
+        },
+        hasFilters() { return this.activeChips().length > 0; },
+        clear(chip) {
+          if (chip.key.startsWith("color:")) this.f.color = this.f.color.filter((c) => c !== chip.key.slice(6));
+          else this.f[chip.key] = "";
+          this.search();
+        },
+        clearAll() {
+          Object.assign(this.f, { q: "", category: "", material: "", technique: "", tool: "", region: "",
+                                  period: "", color: [], place: "" });
+          this.search();
+        },
+        summary() {
+          const n = this.total === 1 ? "1 craft" : `${this.total} crafts`;
+          return this.hasFilters() ? `${n} found` : `${n} documented so far`;
         },
       };
     }

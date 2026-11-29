@@ -32,12 +32,13 @@ import org.indigenouscrafts.platform.user.UserRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-/** Creates (#32), lists and shows (#33), updates and removes (#34) crafts. */
+/** Creates (#32), lists and shows (#33), updates and removes (#34) and searches (#43) crafts. */
 @Service
 public class CraftService {
 
@@ -158,18 +159,75 @@ public class CraftService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Craft not found."));
     }
 
-    /** Published crafts, newest first. Size is limited so nobody can ask for 10,000 rows at once. */
+    /**
+     * Published crafts that match the search (#43), newest first or A–Z.
+     * Size is limited so nobody can ask for 10,000 rows at once.
+     */
     @Transactional(readOnly = true)
-    public PageResponse<CraftSummary> list(int page, int size) {
-        PageRequest pageRequest = PageRequest.of(Math.max(page, 0), Math.clamp(size, 1, MAX_PAGE_SIZE),
-                Sort.by(Sort.Direction.DESC, "createdAt"));
-        Page<Craft> crafts = craftRepository.findByStatus(Craft.Status.PUBLISHED, pageRequest);
+    public PageResponse<CraftSummary> list(CraftSearch search, int page, int size) {
+        Sort sort = "name".equals(search.sort())
+                ? Sort.by(Sort.Direction.ASC, "name")
+                : Sort.by(Sort.Direction.DESC, "createdAt");
+        PageRequest pageRequest = PageRequest.of(Math.max(page, 0), Math.clamp(size, 1, MAX_PAGE_SIZE), sort);
+        Page<Craft> crafts = craftRepository.findAll(specification(search), pageRequest);
         // Cover photos of all crafts on this page with one query: craft id -> photo URL.
         Map<Long, String> covers = imageRepository
                 .findCoversByCraftIds(crafts.getContent().stream().map(Craft::getId).toList()).stream()
                 .collect(Collectors.toMap(i -> i.getCraft().getId(), i -> ImageResponse.urlOf(i.getId())));
         // Mapping happens inside the transaction, because terms and author are loaded lazily.
         return PageResponse.of(crafts, c -> CraftSummary.from(c, covers.get(c.getId())));
+    }
+
+    /** Builds the WHERE part of the search from the parts the user filled in. */
+    Specification<Craft> specification(CraftSearch search) {
+        Specification<Craft> spec = CraftSpecifications.published();
+        if (search.text() != null && !search.text().isBlank()) {
+            String text = search.text().strip();
+            spec = spec.and(CraftSpecifications.matchesText(text.length() > 100 ? text.substring(0, 100) : text));
+        }
+        List<List<Long>> termFilters = Stream.of(search.categoryIds(), search.materialIds(), search.techniqueIds(),
+                        search.toolIds(), search.colorIds(), search.regionIds(), search.periodIds())
+                .map(CraftService::orEmpty)
+                .filter(ids -> !ids.isEmpty())
+                .toList();
+        if (!termFilters.isEmpty()) {
+            Map<Long, List<Long>> children = childrenByParent();
+            for (List<Long> ids : termFilters) {
+                spec = spec.and(CraftSpecifications.hasAnyTerm(withDescendants(ids, children)));
+            }
+        }
+        if (search.placeRole() != null) {
+            spec = spec.and(CraftSpecifications.hasPlaceRole(search.placeRole()));
+        }
+        return spec;
+    }
+
+    // parent id -> ids of its direct children, from all ~300 terms (one small query).
+    private Map<Long, List<Long>> childrenByParent() {
+        Map<Long, List<Long>> children = new HashMap<>();
+        for (OntologyTerm t : termRepository.findAll()) {
+            if (t.getParent() != null) {
+                children.computeIfAbsent(t.getParent().getId(), k -> new ArrayList<>()).add(t.getId());
+            }
+        }
+        return children;
+    }
+
+    /**
+     * The chosen terms plus everything below them in the tree: filtering by "Ceramics" also
+     * finds crafts linked only to "Çini" (Ceramics › Tiles › Çini). Same for regions:
+     * "Anatolia" finds crafts from Marmara.
+     */
+    static Set<Long> withDescendants(List<Long> ids, Map<Long, List<Long>> children) {
+        Set<Long> result = new LinkedHashSet<>();
+        List<Long> todo = new ArrayList<>(ids);
+        while (!todo.isEmpty()) {
+            Long id = todo.removeLast();
+            if (result.add(id)) {        // add() is false for a term we saw already
+                todo.addAll(children.getOrDefault(id, List.of()));
+            }
+        }
+        return result;
     }
 
     /** All places of published crafts for the map page (#39), each with the craft's cover photo. */

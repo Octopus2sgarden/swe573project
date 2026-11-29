@@ -18,15 +18,29 @@
   <div class="kilim-band" aria-hidden="true"></div>
 
   <main class="container">
+    <!-- #44: the search sits in the middle of the home page; it is a plain GET form, so it works without JavaScript. -->
     <section class="hero">
       <h1>Every craft carries a story of the place that made it.</h1>
       <p>Document traditional crafts with the people who know them: what they are made of,
         how they are made, and where they come from. Compare a Kütahya plate with an İznik tile,
         or follow ebru from Central Asia to Istanbul.</p>
-      <p class="actions">
-        <a href="/pages/crafts.html" role="button">Browse crafts</a>
-        <a href="/pages/register.html" role="button" class="secondary outline"
-           x-data="{ guest: false }" x-init="window.currentUser.then(u => guest = !u)" x-show="guest">Join and add a craft</a>
+
+      <form class="search-bar" action="/pages/crafts.html" method="get">
+        <input type="search" name="q" placeholder="Search crafts, materials, places…" aria-label="Search crafts">
+        <button type="submit">Search</button>
+        <a href="/pages/crafts.html?advanced=1" role="button" class="outline">Advanced search</a>
+      </form>
+
+      <!-- Shortcuts: the top categories of the vocabulary; a click shows the crafts in that category. -->
+      <nav class="category-chips" aria-label="Browse by category"
+           x-data="{ cats: [] }" x-init="api.get('/categories').then(r => cats = r.ok ? r.body : [])">
+        <template x-for="(c, i) in cats" :key="c.id">
+          <a :href="'/pages/crafts.html?category=' + c.id" :class="'tint-' + (i % 4)" x-text="c.label"></a>
+        </template>
+      </nav>
+
+      <p class="actions" x-data="{ guest: false }" x-init="window.currentUser.then(u => guest = !u)" x-show="guest">
+        <a href="/pages/register.html">Join and add a craft →</a>
       </p>
     </section>
 

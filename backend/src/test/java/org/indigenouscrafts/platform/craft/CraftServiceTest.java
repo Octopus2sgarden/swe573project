@@ -16,7 +16,9 @@ import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import org.indigenouscrafts.platform.craft.CraftTerm.RegionRole;
 import org.indigenouscrafts.platform.craft.dto.CraftDetail;
@@ -44,6 +46,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.server.ResponseStatusException;
@@ -151,10 +155,10 @@ class CraftServiceTest {
     void list_returnsCardsWithCategoryLabels() {
         Craft ebru = new Craft(AppUser.local("seda", "seda@example.com", "hash"), "Ebru", "x".repeat(300));
         ebru.replaceTerms(List.of(new CraftTerm(paperMarbling, null), new CraftTerm(oxGall, null)));
-        when(craftRepository.findByStatus(eq(Craft.Status.PUBLISHED), any(Pageable.class)))
+        when(craftRepository.findAll(any(Specification.class), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(ebru)));
 
-        PageResponse<CraftSummary> page = craftService.list(0, 12);
+        PageResponse<CraftSummary> page = craftService.list(CraftSearch.none(), 0, 12);
 
         assertEquals(1, page.totalItems());
         CraftSummary card = page.items().get(0);
@@ -162,6 +166,49 @@ class CraftServiceTest {
         assertEquals(List.of("cat-paper-marbling"), card.categories());   // the material is not a category
         assertEquals(201, card.excerpt().length());                       // 200 characters + "…"
         assertEquals("seda", card.author());
+    }
+
+    // ---- search (#43) -----------------------------------------------------------
+
+    @Test
+    void list_sortByName_isAlphabetical_otherwiseNewestFirst() {
+        when(craftRepository.findAll(any(Specification.class), any(Pageable.class))).thenReturn(new PageImpl<>(List.of()));
+        ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
+
+        craftService.list(search("name"), 0, 500);
+        craftService.list(search("newest"), -3, 12);
+
+        verify(craftRepository, times(2)).findAll(any(Specification.class), pageable.capture());
+        Pageable byName = pageable.getAllValues().get(0);
+        assertEquals(Sort.by(Sort.Direction.ASC, "name"), byName.getSort());
+        assertEquals(50, byName.getPageSize());                       // capped
+        Pageable newest = pageable.getAllValues().get(1);
+        assertEquals(Sort.by(Sort.Direction.DESC, "createdAt"), newest.getSort());
+        assertEquals(0, newest.getPageNumber());                      // negative page -> 0
+    }
+
+    @Test
+    void withDescendants_addsTheWholeSubtree_once() {
+        // Ceramics(1) > Tiles(2) > Çini(3), Ceramics(1) > Pottery(4); Textiles(9) has no children
+        Map<Long, List<Long>> children = Map.of(1L, List.of(2L, 4L), 2L, List.of(3L));
+
+        assertEquals(Set.of(1L, 2L, 3L, 4L), CraftService.withDescendants(List.of(1L, 2L), children));
+        assertEquals(Set.of(9L), CraftService.withDescendants(List.of(9L), children));
+    }
+
+    @Test
+    void specification_onlyLoadsTheTermTreeWhenATermFilterIsUsed() {
+        craftService.specification(new CraftSearch("cini", null, List.of(), null, null, null, null, null,
+                CraftLocation.Role.BOUGHT, null));
+        verify(termRepository, never()).findAll();
+
+        craftService.specification(new CraftSearch(null, List.of(48L), null, null, null, null, null, null, null, null));
+        verify(termRepository).findAll();
+    }
+
+    @Test
+    void escapeLike_searchesForPercentAndUnderscoreLiterally() {
+        assertEquals("50\\% wool\\_x", CraftSpecifications.escapeLike("50% wool_x"));
     }
 
     @Test
@@ -240,7 +287,7 @@ class CraftServiceTest {
         craftService.remove(7L, 42L, false);
 
         assertEquals(Craft.Status.REMOVED, ebru.getStatus());        // soft delete, the row stays
-        verify(craftRepository, never()).delete(any());
+                verify(craftRepository, never()).delete(any(Craft.class));
     }
 
     @Test
@@ -335,6 +382,10 @@ class CraftServiceTest {
     }
 
     // ---- helpers -------------------------------------------------------------
+
+    private static CraftSearch search(String sort) {
+        return new CraftSearch(null, null, null, null, null, null, null, null, null, sort);
+    }
 
     private static CreateCraftRequest withLocations(CreateCraftRequest r, List<LocationInput> locations) {
         return new CreateCraftRequest(r.name(), r.localName(), r.altNames(), r.description(),

@@ -46,11 +46,26 @@ public class CraftController {
         return ResponseEntity.created(URI.create("/api/crafts/" + id)).body(Map.of("id", id));
     }
 
-    // Open to guests (SecurityConfig): anyone can browse, only logged-in users can add.
+    /**
+     * List and search (#33, #43). Open to guests (SecurityConfig): anyone can browse.
+     * Example: /api/crafts?q=cini&category=12&color=300&color=301&place=BOUGHT&sort=name
+     * A filter given twice (color=300&color=301) means "either of them".
+     */
     @GetMapping
-    public PageResponse<CraftSummary> list(@RequestParam(defaultValue = "0") int page,
+    public PageResponse<CraftSummary> list(@RequestParam(required = false) String q,
+                                           @RequestParam(required = false) List<Long> category,
+                                           @RequestParam(required = false) List<Long> material,
+                                           @RequestParam(required = false) List<Long> technique,
+                                           @RequestParam(required = false) List<Long> tool,
+                                           @RequestParam(required = false) List<Long> color,
+                                           @RequestParam(required = false) List<Long> region,
+                                           @RequestParam(required = false) List<Long> period,
+                                           @RequestParam(required = false) CraftLocation.Role place,
+                                           @RequestParam(defaultValue = "newest") String sort,
+                                           @RequestParam(defaultValue = "0") int page,
                                            @RequestParam(defaultValue = "12") int size) {
-        return craftService.list(page, size);
+        CraftSearch search = new CraftSearch(q, category, material, technique, tool, color, region, period, place, sort);
+        return craftService.list(search, page, size);
     }
 
     // Map page (#39). Open to guests, like the list. /map is matched before /{id} because it is a fixed path.
