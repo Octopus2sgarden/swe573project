@@ -176,7 +176,7 @@ public class CraftService {
      * A page of crafts as cards: the list, the search, favorites (#46) and the profile (#47).
      * Must run inside a transaction, because terms and author are loaded lazily.
      */
-    PageResponse<CraftSummary> summaries(Page<Craft> crafts) {
+    public PageResponse<CraftSummary> summaries(Page<Craft> crafts) {
         // Cover photos of all crafts on this page with one query: craft id -> photo URL.
         Map<Long, String> covers = crafts.isEmpty() ? Map.of() : imageRepository
                 .findCoversByCraftIds(crafts.getContent().stream().map(Craft::getId).toList()).stream()

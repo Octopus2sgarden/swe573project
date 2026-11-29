@@ -41,7 +41,7 @@
       const initials = user.username.slice(0, 2).toUpperCase();
       authLinks.innerHTML = `
         <a href="/pages/add-craft.html" role="button" class="nav-add">+ Add a craft</a>
-        <span class="avatar" title="${escapeHtml(user.username)}">${escapeHtml(initials)}</span>
+        <a class="avatar" href="/pages/profile.html" title="Your profile">${escapeHtml(initials)}</a>
         <button type="button" class="link-btn" id="logout-btn">Log out</button>`;
       document.getElementById("logout-btn").addEventListener("click", async () => {
         await fetch(window.APP_CONFIG.API_BASE_URL + "/auth/logout", { method: "POST" });

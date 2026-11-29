@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Profile · Indigenous Crafts Platform</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya:wght@500;700&family=Alegreya+Sans:ital,wght@0,400;0,600;1,400&display=swap">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css">
+  <link rel="stylesheet" href="/css/style.css?v=4">
+  <script src="/js/config.js"></script>
+  <script src="/js/api.js"></script>
+  <script src="/js/crafts.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3/dist/cdn.min.js"></script>
+</head>
+<body>
+  <header id="site-header"></header>
+
+  <!-- Profile (#47): profile.html?user=seda shows anyone's public profile;
+       profile.html without ?user shows your own, with "Edit profile" and your favorites (#46). -->
+  <main class="container" x-data="profilePage()">
+    <p x-show="state === 'loading'" aria-busy="true">Loading profile…</p>
+    <article x-show="state === 'missing'" class="empty">
+      <p>This person does not exist.</p>
+      <a href="/pages/crafts.html">Back to all crafts</a>
+    </article>
+
+    <template x-if="state === 'done'">
+      <div>
+        <header class="profile-head">
+          <span class="avatar big" x-text="p.username.slice(0, 2).toUpperCase()" aria-hidden="true"></span>
+          <div>
+            <h1 x-text="p.displayName || p.username"></h1>
+            <p class="byline">
+              <span x-text="'@' + p.username"></span>
+              <span x-show="p.location" x-text="' · ' + p.location"></span>
+              <span x-text="' · joined ' + crafts.date(p.joinedAt)"></span>
+            </p>
+            <p class="profile-bio" x-show="p.bio" x-text="p.bio"></p>
+            <p class="field-help" x-show="!p.bio && own">Add a few words about yourself: the crafts you know, where you learned them.</p>
+            <button type="button" class="secondary outline small-btn" x-show="own && !editing" @click="startEdit()">Edit profile</button>
+          </div>
+        </header>
+
+        <!-- Edit form, only on your own profile -->
+        <form class="profile-form" x-show="editing" @submit.prevent="save()">
+          <label>Display name
+            <input type="text" x-model="form.displayName" maxlength="60" :placeholder="p.username"></label>
+          <label>Location <span class="optional">(optional)</span>
+            <input type="text" x-model="form.location" maxlength="100" placeholder="Istanbul, Türkiye"></label>
+          <label>About you <span class="optional">(optional)</span>
+            <textarea x-model="form.bio" rows="4" maxlength="1000"></textarea></label>
+          <small class="field-error" x-show="error" x-text="error"></small>
+          <div class="form-buttons">
+            <button type="button" class="secondary outline" @click="editing = false">Cancel</button>
+            <button type="submit" :aria-busy="saving" :disabled="saving">Save profile</button>
+          </div>
+        </form>
+
+        <div class="profile-tabs">
+          <button type="button" :aria-pressed="tab === 'crafts'" @click="show('crafts')"
+                  x-text="'Crafts (' + p.craftCount + ')'"></button>
+          <button type="button" x-show="own" :aria-pressed="tab === 'favorites'" @click="show('favorites')">Favorites</button>
+        </div>
+
+        <p class="empty" x-show="!items.length && !listLoading"
+           x-text="tab === 'favorites' ? 'No favorites yet. Use ♡ Save on a craft page.' : (own ? 'You have not added a craft yet.' : 'No crafts yet.')"></p>
+        <div class="craft-grid">
+          <template x-for="c in items" :key="c.id">
+            <a class="craft-card" :href="'/pages/craft.html?id=' + c.id">
+              <img class="card-cover" x-show="c.coverImageUrl" :src="c.coverImageUrl" alt="" loading="lazy">
+              <div class="card-cover no-photo" x-show="!c.coverImageUrl" aria-hidden="true"></div>
+              <span class="category" x-text="c.categories.join(', ')"></span>
+              <h3 x-text="c.name"></h3>
+              <p x-text="c.excerpt"></p>
+            </a>
+          </template>
+        </div>
+        <nav class="pager" x-show="totalPages > 1" aria-label="Pages">
+          <button class="secondary outline" :disabled="page === 0" @click="loadList(page - 1)">Previous</button>
+          <span x-text="'Page ' + (page + 1) + ' of ' + totalPages"></span>
+          <button class="secondary outline" :disabled="page + 1 >= totalPages" @click="loadList(page + 1)">Next</button>
+        </nav>
+      </div>
+    </template>
+  </main>
+
+  <footer id="site-footer"></footer>
+  <script src="/js/layout.js"></script>
+  <script>
+    function profilePage() {
+      return {
+        state: "loading", p: null, own: false, tab: "crafts",
+        items: [], page: 0, totalPages: 0, listLoading: false,
+        editing: false, saving: false, error: "", form: {},
+
+        async init() {
+          const me = await window.currentUser;
+          let username = new URLSearchParams(location.search).get("user");
+          if (!username) {
+            if (!me) { window.location.href = "/pages/login.html"; return; }
+            username = me.username;          // no ?user= -> your own profile
+          }
+          const r = await api.get(`/users/${encodeURIComponent(username)}`);
+          if (!r.ok) { this.state = "missing"; return; }
+          this.p = r.body;
+          this.own = !!me && me.id === this.p.id;
+          document.title = `${this.p.displayName || this.p.username} · Indigenous Crafts Platform`;
+          this.state = "done";
+          await this.loadList(0);
+        },
+
+        show(tab) { this.tab = tab; this.loadList(0); },
+
+        async loadList(page) {
+          this.listLoading = true;
+          const path = this.tab === "favorites"
+            ? `/me/favorites?page=${page}&size=12`
+            : `/users/${encodeURIComponent(this.p.username)}/crafts?page=${page}&size=12`;
+          const r = await api.get(path);
+          this.listLoading = false;
+          if (!r.ok) { this.items = []; return; }
+          Object.assign(this, { items: r.body.items, page: r.body.page, totalPages: r.body.totalPages });
+        },
+
+        startEdit() {
+          this.form = { displayName: this.p.displayName || "", location: this.p.location || "", bio: this.p.bio || "" };
+          this.error = "";
+          this.editing = true;
+        },
+
+        async save() {
+          this.saving = true;
+          const r = await api.put("/me/profile", this.form);
+          this.saving = false;
+          if (r.ok) { this.p = r.body; this.editing = false; }
+          else this.error = "The profile could not be saved. Check the lengths and try again.";
+        },
+      };
+    }
+  </script>
+</body>
+</html>
