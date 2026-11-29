@@ -142,6 +142,7 @@
             if (r.ok) this.opts[v.param] = crafts.flattenTerms(r.body);
           }));
           await this.load(0, false);
+          crafts.renderCompareBar();   // #62: show the comparison bar if crafts were chosen
         },
 
         readAddress() {

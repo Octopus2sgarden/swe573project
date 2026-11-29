@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Compare crafts · Indigenous Crafts Platform</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya:wght@500;700&family=Alegreya+Sans:ital,wght@0,400;0,600;1,400&display=swap">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css">
+  <link rel="stylesheet" href="/css/style.css?v=4">
+  <script src="/js/config.js"></script>
+  <script src="/js/api.js"></script>
+  <script src="/js/crafts.js"></script>
+  <script src="/js/places.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3/dist/cdn.min.js"></script>
+</head>
+<body>
+  <header id="site-header"></header>
+
+  <!-- Compare crafts (#62): compare.html?ids=7,8,12 puts 2–3 crafts side by side.
+       Terms that more than one craft shares are highlighted, so likeness and difference show at a glance.
+       No new API: the page loads each craft with GET /api/crafts/{id}. -->
+  <main class="container" x-data="comparePage()">
+    <h1>Compare crafts</h1>
+    <p x-show="state === 'loading'" aria-busy="true">Loading crafts…</p>
+    <article x-show="state === 'few'" class="empty">
+      <p>Choose two or three crafts to compare: open a craft and press “+ Compare”.</p>
+      <a href="/pages/crafts.html">Browse crafts</a>
+    </article>
+
+    <template x-if="state === 'done'">
+      <div>
+        <p class="field-help">
+          <span class="shared-sample">Highlighted</span> terms appear in more than one of these crafts.
+          <span x-text="sharedSummary()"></span>
+        </p>
+        <div class="compare-scroll">
+          <table class="compare-table">
+            <thead>
+              <tr>
+                <th scope="col" class="row-head-col"></th>
+                <template x-for="c in list" :key="c.id">
+                  <th scope="col">
+                    <img class="compare-photo" x-show="cover(c)" :src="cover(c)" alt="">
+                    <div class="compare-photo no-photo" x-show="!cover(c)" aria-hidden="true"></div>
+                    <a :href="'/pages/craft.html?id=' + c.id" class="compare-name" x-text="c.name"></a>
+                    <span class="local-name" x-show="c.localName && c.localName !== c.name" x-text="c.localName"></span>
+                    <button type="button" class="link-btn" @click="drop(c)" x-show="list.length > 2">Remove</button>
+                  </th>
+                </template>
+              </tr>
+            </thead>
+            <tbody>
+              <template x-for="row in termRows" :key="row.key">
+                <tr>
+                  <th scope="row" x-text="row.title"></th>
+                  <template x-for="c in list" :key="c.id">
+                    <td>
+                      <template x-for="t in c[row.key]" :key="t.id">
+                        <span class="chip" :class="isShared(row.key, t.id) && 'shared'">
+                          <span class="swatch" x-show="t.colorHex" :style="'background:' + t.colorHex"></span>
+                          <span x-text="crafts.termLabel(t)"></span>
+                        </span>
+                      </template>
+                      <span class="none" x-show="!c[row.key].length">—</span>
+                    </td>
+                  </template>
+                </tr>
+              </template>
+              <tr>
+                <th scope="row">Size</th>
+                <template x-for="c in list" :key="c.id">
+                  <td>
+                    <template x-for="d in c.dimensions">
+                      <div><span x-text="crafts.dimensionName(d.type)"></span>: <span x-text="crafts.dimensionValue(d, c)"></span></div>
+                    </template>
+                    <span class="none" x-show="!c.dimensions.length">—</span>
+                  </td>
+                </template>
+              </tr>
+              <tr>
+                <th scope="row">Places</th>
+                <template x-for="c in list" :key="c.id">
+                  <td>
+                    <template x-for="p in c.locations" :key="p.id + p.role">
+                      <div><span x-text="p.name"></span> <small x-text="'· ' + places.roleShort[p.role]"></small></div>
+                    </template>
+                    <span class="none" x-show="!c.locations.length">—</span>
+                  </td>
+                </template>
+              </tr>
+              <tr>
+                <th scope="row">Production steps</th>
+                <template x-for="c in list" :key="c.id">
+                  <td x-text="c.steps.length === 1 ? '1 step' : (c.steps.length ? c.steps.length + ' steps' : '—')"></td>
+                </template>
+              </tr>
+              <tr>
+                <th scope="row">About</th>
+                <template x-for="c in list" :key="c.id">
+                  <td class="compare-about" x-text="c.description"></td>
+                </template>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </template>
+  </main>
+
+  <footer id="site-footer"></footer>
+  <script src="/js/layout.js"></script>
+  <script>
+    function comparePage() {
+      return {
+        state: "loading", list: [],
+        // One row per vocabulary; key = the field name in the craft detail.
+        termRows: [
+          { key: "categories", title: "Category" },
+          { key: "materials", title: "Materials" },
+          { key: "techniques", title: "Techniques" },
+          { key: "tools", title: "Tools" },
+          { key: "colors", title: "Colors" },
+          { key: "regions", title: "Regions" },
+          { key: "periods", title: "Period" },
+        ],
+
+        async init() {
+          const ids = (new URLSearchParams(location.search).get("ids") || "")
+            .split(",").map((x) => x.trim()).filter((x) => /^\d+$/.test(x)).slice(0, crafts.compare.MAX);
+          if (ids.length < 2) { this.state = "few"; return; }
+          const found = await Promise.all(ids.map((id) => api.get(`/crafts/${id}`)));
+          this.list = found.filter((r) => r.ok).map((r) => r.body);   // a removed craft is skipped
+          this.state = this.list.length >= 2 ? "done" : "few";
+        },
+
+        cover(c) {
+          const img = c.images.find((i) => i.cover) || c.images[0];
+          return img ? img.url : null;
+        },
+
+        // A term is "shared" when at least two of the crafts on the page have it.
+        isShared(key, termId) {
+          return this.list.filter((c) => c[key].some((t) => t.id === termId)).length >= 2;
+        },
+        sharedSummary() {
+          const n = this.termRows.reduce((sum, row) => {
+            const ids = new Set(this.list.flatMap((c) => c[row.key].map((t) => t.id)));
+            return sum + [...ids].filter((id) => this.isShared(row.key, id)).length;
+          }, 0);
+          return n ? `These crafts share ${n} terms.` : "These crafts share no terms.";
+        },
+
+        // Remove a column; the address changes too, so the page can be shared as it is.
+        drop(c) {
+          this.list = this.list.filter((x) => x.id !== c.id);
+          history.replaceState(null, "", "?ids=" + this.list.map((x) => x.id).join(","));
+        },
+      };
+    }
+  </script>
+</body>
+</html>

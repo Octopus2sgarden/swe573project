@@ -35,4 +35,50 @@ window.crafts = {
   date(iso) {
     return iso ? new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) : "";
   },
+
+  // ---- comparison (#62) ----
+  // The chosen crafts are kept in the browser (localStorage), so the list survives moving
+  // between pages. It is only a convenience: the compare page itself works from its URL.
+  compare: {
+    MAX: 3,
+    get() {
+      try { return JSON.parse(localStorage.getItem("compare") || "[]"); } catch { return []; }
+    },
+    save(list) {
+      try { localStorage.setItem("compare", JSON.stringify(list)); } catch { /* private mode: ignore */ }
+      window.crafts.renderCompareBar();
+      window.dispatchEvent(new Event("compare-changed"));   // pages update their "+ Compare" buttons
+    },
+    has(id) { return this.get().some((c) => c.id === id); },
+    // Returns false when the list is full.
+    toggle(craft) {
+      const list = this.get();
+      if (this.has(craft.id)) { this.save(list.filter((c) => c.id !== craft.id)); return true; }
+      if (list.length >= this.MAX) return false;
+      this.save([...list, { id: craft.id, name: craft.name }]);
+      return true;
+    },
+    clear() { this.save([]); },
+  },
+
+  // A small bar at the bottom of the page: "Compare (2): Ebru, Hatip ebrusu  [Compare] [Clear]".
+  renderCompareBar() {
+    let bar = document.getElementById("compare-bar");
+    const list = this.compare.get();
+    if (!list.length) { if (bar) bar.remove(); return; }
+    if (!bar) {
+      bar = document.createElement("div");
+      bar.id = "compare-bar";
+      bar.setAttribute("role", "region");
+      bar.setAttribute("aria-label", "Crafts to compare");
+      document.body.appendChild(bar);
+    }
+    const esc = (t) => { const d = document.createElement("div"); d.textContent = t; return d.innerHTML; };
+    const ids = list.map((c) => c.id).join(",");
+    bar.innerHTML = `<span><strong>Compare (${list.length}/${this.compare.MAX}):</strong> ${list.map((c) => esc(c.name)).join(", ")}</span>
+      ${list.length > 1 ? `<a href="/pages/compare.html?ids=${ids}" role="button">Compare</a>`
+                        : "<small>Add one more craft to compare.</small>"}
+      <button type="button" class="link-btn" id="compare-clear">Clear</button>`;
+    document.getElementById("compare-clear").onclick = () => this.compare.clear();
+  },
 };
