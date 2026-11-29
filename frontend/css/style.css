@@ -831,3 +831,30 @@ a.avatar:hover { background: #D9DFF0; }
 .pill { display: inline-block; padding: 0.05rem 0.6rem; border-radius: 999px; font-size: 0.8rem; background: #E4E9DF; color: var(--sage-ink); }
 .pill-admin { background: #E2E6F0; color: var(--indigo); }
 .pill-blocked { background: #EBDDD9; color: var(--rose-ink); }
+
+/* Compare (#62) */
+.compare-scroll { overflow-x: auto; }
+.compare-table { min-width: 40rem; background: #fff; border-radius: 12px; overflow: hidden; table-layout: fixed; }
+/* table-layout: fixed takes column widths from the first row, so the width goes on the empty corner cell */
+.compare-table .row-head-col { width: 10rem; }
+.compare-table th[scope="row"] { color: var(--pico-muted-color); font-weight: 600; font-size: 0.9rem;
+  background: var(--wool); vertical-align: top; }
+.compare-table thead th { vertical-align: top; background: #fff; }
+.compare-table td { vertical-align: top; font-size: 0.92rem; }
+.compare-photo { display: block; width: 100%; height: 9rem; object-fit: cover; border-radius: 8px; margin-bottom: 0.5rem; }
+.compare-photo.no-photo { background: repeating-linear-gradient(45deg, rgba(74, 90, 140, 0.07) 0 6px, transparent 6px 12px); }
+.compare-name { display: block; font-family: "Alegreya", serif; font-size: 1.3rem; font-weight: 700; }
+.compare-table .chip { margin: 0 0.25rem 0.3rem 0; }
+.compare-table .chip.shared, .shared-sample { background: #F3EAD0; color: #6B5718; outline: 1px solid var(--weld); }
+.shared-sample { padding: 0.05rem 0.5rem; border-radius: 999px; }
+.compare-table .none { color: var(--pico-muted-color); }
+.compare-about { line-height: 1.5; }
+.compare-table .link-btn { width: auto; margin: 0.25rem 0 0; padding: 0; border: 0; background: none; color: var(--rose-ink); font-size: 0.85rem; }
+
+/* the bar at the bottom while choosing crafts to compare */
+#compare-bar { position: sticky; bottom: 0; z-index: 10; display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1rem;
+  max-width: 1200px; margin: 0 auto; padding: 0.75rem 1.25rem; background: #fff; border: 1px solid var(--line);
+  border-bottom: none; border-radius: 12px 12px 0 0; box-shadow: 0 -4px 16px rgba(46, 49, 64, 0.08); font-size: 0.92rem; }
+#compare-bar > span { flex: 1; }
+#compare-bar [role="button"] { width: auto; margin: 0; padding: 0.35rem 1rem; border-radius: 999px; }
+#compare-bar .link-btn { width: auto; margin: 0; padding: 0; border: 0; background: none; color: var(--rose-ink); }

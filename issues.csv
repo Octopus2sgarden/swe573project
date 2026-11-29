@@ -1,0 +1,63 @@
+#,state,milestone,title
+6,closed,M1 - Project Foundation,EPIC: Project Foundation
+7,closed,M1 - Project Foundation,Define Functional Requirements
+8,closed,M1 - Project Foundation,Define Non-Functional Requirements
+9,closed,M1 - Project Foundation,Create Use Case Diagram
+10,open,M2 - Authentication,EPIC: Authentication
+11,open,M3 - Craft Management,EPIC: Craft Management
+12,open,M4 - Community & Interaction,EPIC: Search & Discovery
+13,open,M4 - Community & Interaction,EPIC: Community
+14,open,M5 - Administration & Testing,EPIC: Administration
+15,open,M2 - Authentication,EPIC: API
+16,open,M5 - Administration & Testing,EPIC: Testing
+17,open,M6 - Deployment & Finalization,EPIC: Deployment
+18,closed,M1 - Project Foundation,Document requirements elicitation
+19,closed,M1 - Project Foundation,Select technology stack
+20,closed,M1 - Project Foundation,Design system architecture
+21,closed,M1 - Project Foundation,Design database schema and ER diagram
+22,closed,M1 - Project Foundation,Set up backend project
+23,closed,M1 - Project Foundation,Set up database and local environment
+24,closed,M1 - Project Foundation,Set up frontend project
+25,closed,M3 - Craft Management,EPIC: Frontend
+26,closed,M2 - Authentication,Create User model
+27,closed,M2 - Authentication,Implement user registration endpoint
+28,closed,M2 - Authentication,Implement login endpoint with JWT
+29,closed,M2 - Authentication,Implement role-based authorization
+30,closed,M2 - Authentication,Create register and login pages
+31,closed,M3 - Craft Management,Create Craft and Category models
+32,closed,M3 - Craft Management,Implement create craft endpoint
+33,closed,M3 - Craft Management,Implement list and detail craft endpoints
+34,closed,M3 - Craft Management,Implement update and delete craft endpoints
+35,closed,M3 - Craft Management,Implement craft image upload
+36,closed,M3 - Craft Management,Create craft submission form
+37,closed,M3 - Craft Management,Create craft list and detail pages
+38,open,M4 - Community & Interaction,EPIC: Location & Map
+39,closed,M4 - Community & Interaction,Create Location model and craft-location relation
+40,closed,M4 - Community & Interaction,Implement location endpoints
+41,closed,M4 - Community & Interaction,Add location picker to craft form
+42,closed,M4 - Community & Interaction,Create map view of crafts
+43,closed,M4 - Community & Interaction,Implement craft search and filters
+44,closed,M4 - Community & Interaction,Add search and filter UI
+45,closed,M4 - Community & Interaction,Implement comments on crafts
+46,closed,M4 - Community & Interaction,Implement likes and bookmarks
+47,closed,M4 - Community & Interaction,Create user profile page
+48,open,M4 - Community & Interaction,Implement content reporting
+49,open,M7 - Final Buffer & Presentation,Final bug fixing and code freeze
+50,open,M7 - Final Buffer & Presentation,Prepare final report
+51,open,M7 - Final Buffer & Presentation,Prepare presentation and demo
+52,closed,M1 - Project Foundation,"Design craft ontology (categories, materials, techniques)"
+53,open,M2 - Authentication,Implement third-party login (Google OAuth)
+54,open,M2 - Authentication,Implement email verification on registration
+55,closed,M3 - Craft Management,Seed ontology data and category selection
+56,open,M3 - Craft Management,Add video links to crafts
+57,open,M3 - Craft Management,Record craft change history
+58,closed,M3 - Craft Management,Add field hints and examples to craft form
+59,open,M4 - Community & Interaction,Implement following users and activity feed
+60,open,M4 - Community & Interaction,Implement following crafts
+61,open,M4 - Community & Interaction,Implement email notifications
+62,open,M4 - Community & Interaction,Implement craft comparison
+63,open,M4 - Community & Interaction,"Add profile picture, bio and contribution history"
+64,open,M5 - Administration & Testing,Implement activity and search logging
+65,closed,M5 - Administration & Testing,Create admin dashboard with statistics
+66,closed,M7 - Final Buffer & Presentation,Shut down cloud deployment after the demo
+70,closed,M2 - Authentication,Add CI workflow to run backend tests

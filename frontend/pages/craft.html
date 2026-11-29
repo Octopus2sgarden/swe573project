@@ -50,6 +50,9 @@
               <span x-text="fav.favorite ? 'Saved' : 'Save'"></span>
               <span class="fav-count" x-show="fav.count > 0" x-text="fav.count"></span>
             </button>
+            <!-- #62: add to / remove from the comparison (at most 3 crafts) -->
+            <button type="button" class="secondary outline" :aria-pressed="comparing" @click="toggleCompare()"
+                    x-text="comparing ? '✓ In comparison' : '+ Compare'"></button>
             <a x-show="canEdit()" :href="'/pages/add-craft.html?id=' + c.id" role="button" class="secondary outline">Edit</a>
             <button type="button" x-show="canRemove()" class="outline danger" @click="remove()" :aria-busy="removing" :disabled="removing">Remove</button>
           </div>
@@ -182,6 +185,7 @@
         user: null,  // logged-in user, or null for a guest
         removing: false,
         fav: { count: 0, favorite: false, busy: false },
+        comparing: false,
         comments: [], newComment: "", posting: false, commentError: "",
         removeError: "",
         active: 0,   // which photo is shown large
@@ -194,6 +198,9 @@
             if (!r.ok) { this.state = "error"; return; }
             this.c = r.body;
             this.user = await window.currentUser;
+            this.comparing = crafts.compare.has(this.c.id);
+            crafts.renderCompareBar();
+            window.addEventListener("compare-changed", () => { this.comparing = crafts.compare.has(this.c.id); });
             const f = await api.get(`/crafts/${this.c.id}/favorite`);
             if (f.ok) Object.assign(this.fav, f.body);
             const cm = await api.get(`/crafts/${this.c.id}/comments`);
@@ -212,6 +219,12 @@
               `<strong>${places.escape(p.name)}</strong><br>${places.escape(places.roles[p.role])}`).addTo(map);
           }
           places.fit(map, this.c.locations.map((p) => [p.latitude, p.longitude]));
+        },
+        toggleCompare() {
+          if (!crafts.compare.toggle(this.c)) {
+            alert(`You can compare at most ${crafts.compare.MAX} crafts. Remove one from the bar at the bottom first.`);
+          }
+          this.comparing = crafts.compare.has(this.c.id);
         },
         canDeleteComment(cm) {
           return !!this.user && (this.user.id === cm.authorId || this.user.role === "ADMIN");
