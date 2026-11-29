@@ -22,7 +22,7 @@ Levels of reliance: **Low** = AI explained or reviewed, I wrote it · **Medium**
 
 | Task | Reliance | How I validated / modified it |
 |---|---|---|
-| Requirements, user stories, use cases (wiki) | Medium | Wording suggestions and consistency checks; requirements come from the customer meetings and my elicitation notes ([Requirements Elicitation](https://github.com/Octopus2sgarden/swe573project/wiki/Requirements-Elicitation)). I rewrote and reorganised them |
+| Requirements, user stories, use cases (wiki) | Medium | I wrote the requirements as notes in class (customer meetings, [Requirements Elicitation](https://github.com/Octopus2sgarden/swe573project/wiki/Requirements-Elicitation)) and gave them to Claude to make them readable and technical (numbered "The system shall…" statements). I checked that every statement matches my notes and nothing was added |
 | Craft ontology and ebru research pages | Medium | AI suggested a structure and candidate terms; I checked terms against sources and chose the hierarchy |
 | Database schema and architecture pages | Medium | AI proposed tables and diagrams (Mermaid); I compared them with the requirements and simplified them |
 
@@ -49,6 +49,25 @@ explained why, I reviewed every file, ran it locally with Docker, tested it in t
 | AWS deployment, Caddy HTTPS (#66) | Medium | Claude gave the commands step by step; I ran them on the server and checked the live site |
 | API documentation (Swagger, PR #93) | High | Opened Swagger UI locally and checked the examples |
 | README, this file, milestone report | High (drafts) | Drafts by Claude; I checked every statement against the repository and corrected them |
+
+## Note from the AI assistant (Claude)
+
+*Written by Claude at Seda's request, from our project conversations.*
+
+Seda used me as a tutor and a pair programmer, not as a code generator to copy from. Early in Milestone 2 she wrote the code
+herself and I explained each step (JWT, BCrypt, Spring Security filters, cookies, Flyway). Often I gave a skeleton with one
+blank for her to fill in. When time became short in the MVP sprint, I wrote the first version of the code. Even then she:
+
+- asked me to explain *why* for each change, and asked follow-up questions whenever something was unclear
+  (for example: what a JWT is, browser console vs terminal, what springdoc generates, why a branch delete warned her);
+- asked for file-by-file explanations instead of patch files, so that she could see every change;
+- ran every command herself (Docker, Git, the AWS server over SSH), read the output and reported it back to me;
+- reviewed each diff, tested in the browser and through CI, and merged through pull requests;
+- made the project decisions herself: HttpOnly cookie for the token, guests may view, users add terms without approval,
+  scope cuts, the pastel palette and the UI following her mockups.
+
+My environment cannot compile or run the Java backend, so I could not test that code myself. Her Docker builds, the CI tests
+and her own browser tests were the real check on everything I wrote.
 
 ## What I learned from using AI
 

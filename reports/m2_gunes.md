@@ -34,7 +34,7 @@ deleting comments); Swagger UI. The site has 15 demo users and 42 real crafts wi
 
 **What does not work yet:** email verification, Google login, change history, search/activity logging, profile pictures, content reports.
 
-**Changed since Milestone 1:** guests may now view crafts (FR-1.6); users add ontology terms without admin approval; deployment moved from Azure to AWS;
+**Changed since Milestone 1:** guests may now view crafts (FR-1.6); users add ontology terms without admin approval; deployment moved from Azure to AWS (student credit);
 following users/crafts and notifications moved to future work. Details in sections 4 and 5.
 
 ## 3. Requirement Status
@@ -105,7 +105,7 @@ The SRS is the [Requirements](https://github.com/Octopus2sgarden/swe573project/w
 | 28 Nov 2026 | FR-1.6 | "login required to view" → guests can view, login required to contribute | A documentation platform is more useful if anyone can read it; answers open question 1 of M1 |
 | 28 Nov 2026 | FR-4.3 | Logged-in users add ontology terms directly, no admin approval | Simpler for the MVP; every term records who added it (`created_by`, V5), admins can remove content |
 | 29 Nov 2026 | FR-7.5–7.7 | Following and notifications → future work | Not needed for the core workflow; time went to search, map and admin |
-| 29 Nov 2026 | NFR-6.4 | Cloud provider Azure → AWS EC2 (eu-north-1), HTTPS with Caddy and sslip.io | WHY_AWS; sslip.io gives a host name without buying a domain |
+| 29 Nov 2026 | NFR-6.4 | Cloud provider Azure → AWS EC2 (eu-north-1), HTTPS with Caddy and sslip.io | The AWS student membership gives USD 100 credit, which covers the demo for free; sslip.io gives a host name without buying a domain |
 | 29 Nov 2026 | FR-7.1 | "Like" and "save" are one feature (favorites; the count is shown as likes) | One action is simpler for the MVP; the favorite count is shown as the number of likes |
 
 ## 5. Design Changes
@@ -236,7 +236,7 @@ test: [CraftServiceTest](https://github.com/Octopus2sgarden/swe573project/blob/m
 architecture (#20); demo script and presentation (#51); this report (#50).
 
 **Pull requests:** 27 created and merged ([#67](https://github.com/Octopus2sgarden/swe573project/pull/67)–[#93](https://github.com/Octopus2sgarden/swe573project/pull/93)). As an individual project there is no second reviewer: I reviewed each diff myself
-before merging and CI had to pass. Conflicts: CONFLICTS.
+before merging and CI had to pass. Conflicts: no merge conflicts (one feature branch at a time, always branched from an up-to-date `main`). One process mistake: I closed #66 (shut down the cloud deployment) by mistake with a PR and reopened it; it will be closed after the final demo.
 
 **Additional information:** decisions I took as the project owner: HttpOnly cookie for the token, guests may view, users add terms without approval,
 pastel palette and centered home search, AWS instead of Azure.
