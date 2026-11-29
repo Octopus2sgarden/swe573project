@@ -1,10 +1,11 @@
 /* Project styles on top of Pico CSS. Keep it simple (NFR-3.1).
  *
- * Palette from natural dyes used in the crafts we document:
- *   indigo  #1F2A5C  (çivit)          – text accents, links, buttons
- *   madder  #9E2B25  (kök boya)       – category labels, the kilim band
- *   weld    #C9A227  (muhabbet çiçeği) – small highlights in the band
- *   wool    #F7F6F3                    – quiet background for blocks
+ * Palette from natural dyes used in the crafts we document, in soft (pastel) tones (#44):
+ *   indigo  #4A5A8C  (çivit)            – headings, links, buttons
+ *   madder  #C07A70  (kök boya, rose)   – decoration; rose-ink #94473F for text (readable on white)
+ *   weld    #E3C77A  (muhabbet çiçeği)  – small highlights
+ *   sage    #A8B8A0  (indigo + weld)    – tags and chips; sage-ink #556550 for text
+ *   wool    #F6F1E9  (cream)            – quiet background for blocks; page #FBF8F3
  * Type: Alegreya (headings) and Alegreya Sans (text) – one humanist family.
  */
 
@@ -12,12 +13,20 @@
    The pages use data-theme="light": the dye palette is designed for a light page. */
 :root:not([data-theme=dark]),
 [data-theme=light] {
-  --indigo: #1F2A5C;
-  --indigo-light: #2F3E80;
-  --madder: #9E2B25;
-  --weld: #C9A227;
-  --wool: #F7F6F3;
-  --ink: #23262F;
+  --indigo: #4A5A8C;
+  --indigo-light: #3B4A78;   /* hover: one step darker, so the change is visible */
+  --madder: #C07A70;
+  --rose-ink: #94473F;
+  --weld: #E3C77A;
+  --sage: #A8B8A0;
+  --sage-ink: #556550;
+  --wool: #F6F1E9;
+  --page: #FBF8F3;
+  --line: #E8E0D2;
+  --ink: #2E3140;
+
+  --pico-background-color: var(--page);
+  --pico-muted-border-color: var(--line);
 
   --pico-font-family: "Alegreya Sans", system-ui, sans-serif;
   --pico-color: var(--ink);
@@ -30,8 +39,8 @@
   --pico-primary-hover: var(--indigo-light);
   --pico-primary-hover-background: var(--indigo-light);
   --pico-primary-hover-border: var(--indigo-light);
-  --pico-primary-focus: rgba(31, 42, 92, 0.25);
-  --pico-border-radius: 4px;
+  --pico-primary-focus: rgba(74, 90, 140, 0.25);
+  --pico-border-radius: 8px;
 }
 
 h1, h2, h3, .brand {
@@ -43,6 +52,7 @@ h1 { font-size: 2.6rem; line-height: 1.15; }
 
 /* ---- header and footer ---- */
 
+#site-header { background: #FFFDF9; }
 #site-header nav {
   border-bottom: 1px solid var(--pico-muted-border-color);
 }
@@ -89,21 +99,83 @@ h1 { font-size: 2.6rem; line-height: 1.15; }
 /* ---- home page ---- */
 
 .hero {
+  max-width: 50rem;
+  margin: 0 auto;
   padding: 3.5rem 0 2.5rem;
-  max-width: 44rem;
+  text-align: center;
 }
 
 .hero h1 {
-  font-size: clamp(2.4rem, 5vw, 3.6rem);
+  font-size: clamp(2.2rem, 4.5vw, 3.3rem);
   margin-bottom: 1rem;
 }
 
 .hero p {
-  font-size: 1.25rem;
-  line-height: 1.55;
+  max-width: 40rem;
+  margin: 0 auto 1.75rem;
+  font-size: 1.15rem;
+  line-height: 1.6;
+  color: #5E6270;
 }
 
-.hero .actions a { margin-right: 0.75rem; }
+.hero .actions { margin: 1.25rem 0 0; font-size: 1rem; }
+
+/* ---- search (#44): a round search bar with two buttons; used on the home and crafts pages ---- */
+
+.search-bar {
+  display: flex;
+  gap: 0.5rem;
+  max-width: 42rem;
+  margin: 0 auto;
+}
+/* (no role="search" on the form: Pico would turn it into a joined button group) */
+.search-bar input[type="search"] {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  height: 3.1rem;
+  padding-inline-start: 2.9rem;          /* room for Pico's magnifier icon */
+  background-position: center left 1.2rem;
+  background-color: #fff;
+  border: 1px solid #DCD3C3;
+  border-radius: 999px;
+}
+.search-bar button, .search-bar [role="button"] {
+  flex: 0 0 auto;
+  width: auto;
+  margin: 0;
+  padding: 0 1.4rem;
+  height: 3.1rem;
+  line-height: 3.1rem;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.search-bar [role="button"].outline { padding-block: 0; }
+
+.category-chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+  margin-top: 1.1rem;
+}
+.category-chips a {
+  padding: 0.25rem 0.85rem;
+  border-radius: 999px;
+  font-size: 0.9rem;
+  text-decoration: none;
+}
+/* four soft dye tints in turn; text in the dark shade of the same color */
+.tint-0 { background: #EBDDD9; color: #8A4A42; }
+.tint-1 { background: #E4E9DF; color: var(--sage-ink); }
+.tint-2 { background: #F3EAD0; color: #7A6420; }
+.tint-3 { background: #E2E6F0; color: var(--indigo); }
+.category-chips a:hover { filter: brightness(0.96); text-decoration: underline; }
+
+@media (max-width: 640px) {
+  .search-bar { flex-wrap: wrap; }
+  .search-bar input[type="search"] { flex-basis: 100%; }
+}
 
 .section-head {
   display: flex;
@@ -126,11 +198,14 @@ h1 { font-size: 2.6rem; line-height: 1.15; }
   display: block;
   overflow: hidden;
   padding: 1.25rem 1.25rem 1rem;
-  background: var(--wool);
-  border-top: 4px solid var(--indigo);
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 12px;
   color: inherit;
   text-decoration: none;
+  transition: border-color 0.15s;
 }
+.craft-card:hover { border-color: var(--madder); }
 /* Pico colors links on hover; the card's text stays ink, only the title is underlined */
 .craft-card:hover,
 .craft-card:focus-visible { --pico-color: var(--ink); }
@@ -144,7 +219,7 @@ h1 { font-size: 2.6rem; line-height: 1.15; }
 .craft-card p { margin: 0.75rem 0; font-size: 0.95rem; }
 
 .category {
-  color: var(--madder);
+  color: var(--rose-ink);
   font-weight: 600;
   font-size: 0.9rem;
 }
@@ -189,6 +264,7 @@ h1 { font-size: 2.6rem; line-height: 1.15; }
   padding: 1.25rem;
   background: var(--wool);
   border-top: 4px solid var(--madder);
+  border-radius: 0 0 12px 12px;
 }
 
 .craft-facts dt {
@@ -237,7 +313,7 @@ h1 { font-size: 2.6rem; line-height: 1.15; }
 .page-form #site-header { background: #fff; }
 
 .breadcrumb { margin-top: 1.5rem; font-size: 0.9rem; color: var(--pico-muted-color); }
-.req { color: var(--madder); }
+.req { color: var(--rose-ink); }
 .optional { color: var(--pico-muted-color); font-weight: 400; font-size: 0.9em; }
 
 .page-head {
@@ -308,7 +384,7 @@ h1 { font-size: 2.6rem; line-height: 1.15; }
 .card-intro { margin-bottom: 1.25rem; color: var(--pico-muted-color); }
 
 .field-help { display: block; margin-top: -0.5rem; margin-bottom: 0.75rem; color: var(--pico-muted-color); font-size: 0.82rem; }
-.field-error { display: block; color: var(--madder); }
+.field-error { display: block; color: var(--rose-ink); }
 .spaced { margin-top: 0.75rem; }
 
 /* chips inside an input-like box */
@@ -669,3 +745,32 @@ h1 { font-size: 2.6rem; line-height: 1.15; }
 .leaflet-bar a[role="button"]:last-child { border-bottom: none; }
 .leaflet-popup-content a { color: var(--indigo); }
 .leaflet-marker-icon[role="button"] { margin-bottom: 0; padding: 0; border: none; border-radius: 0; background: none; box-shadow: none; }
+
+/* ---- crafts page: search, filters, result bar (#44) ---- */
+.list-head { margin: 2rem 0 1rem; text-align: center; }
+.list-head h1 { margin-bottom: 1rem; }
+.filter-panel {
+  max-width: 56rem;
+  margin: 0 auto 1rem;
+  padding: 1.25rem 1.25rem 0.75rem;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.filter-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: 0 1rem; }
+.filter-grid label { font-size: 0.9rem; color: var(--pico-muted-color); }
+.filter-grid select { margin-top: 0.25rem; font-size: 0.95rem; }
+.filter-label { display: block; font-size: 0.9rem; color: var(--pico-muted-color); margin-bottom: 0.35rem; }
+.result-bar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem;
+  margin: 0.5rem 0 0; color: var(--pico-muted-color);
+}
+.active-filters { display: flex; flex-wrap: wrap; gap: 0.4rem; flex: 1; }
+.filter-chip {
+  width: auto; margin: 0; padding: 0.15rem 0.7rem; font-size: 0.85rem;
+  background: #E4E9DF; color: var(--sage-ink); border: none; border-radius: 999px;
+}
+.filter-chip:hover { background: #D7DFD0; }
+.result-bar .link-btn { width: auto; margin: 0; padding: 0; border: 0; background: none; color: var(--indigo); font-size: 0.85rem; }
+.sort { display: flex; align-items: center; gap: 0.5rem; margin: 0; font-size: 0.9rem; }
+.sort select { width: auto; margin: 0; padding-block: 0.3rem; font-size: 0.9rem; }

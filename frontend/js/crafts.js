@@ -23,6 +23,15 @@ window.crafts = {
     return { ORIGIN: "origin", PRACTICED: "practiced", SPREAD: "spread to" }[role] || "";
   },
 
+  // The term API returns trees; selects need a flat list with the path ("Ceramics › Çini").
+  flattenTerms(nodes, parents = []) {
+    return nodes.flatMap((n) => {
+      const path = [...parents, n.label];
+      return [{ id: n.id, label: n.label, localName: n.localName, colorHex: n.colorHex, path: path.join(" › ") },
+              ...this.flattenTerms(n.children || [], path)];
+    });
+  },
+
   date(iso) {
     return iso ? new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) : "";
   },
