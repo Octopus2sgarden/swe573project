@@ -56,6 +56,9 @@
             window.location.href = "/";
           } else if (res.status === 401) {
             this.error = "Wrong email or password. Please try again.";
+          } else if (res.status === 403) {
+            // Blocked by an admin (admin page)
+            this.error = "This account is suspended. Contact the site admin if you think this is a mistake.";
           } else {
             this.error = "Something went wrong. Please try again.";
           }

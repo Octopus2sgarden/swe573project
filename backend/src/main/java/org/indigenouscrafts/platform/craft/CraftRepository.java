@@ -20,6 +20,11 @@ public interface CraftRepository extends JpaRepository<Craft, Long>, JpaSpecific
     // Detail page: a removed craft must not be visible, so the status is part of the query.
     Optional<Craft> findByIdAndStatus(Long id, Craft.Status status);
 
+    // Admin page: removed crafts (to restore them) and counts.
+    Page<Craft> findByStatus(Craft.Status status, Pageable pageable);
+
+    long countByStatus(Craft.Status status);
+
     // Profile page (#47): a user's published crafts.
     Page<Craft> findByCreatedByIdAndStatus(Long userId, Craft.Status status, Pageable pageable);
 

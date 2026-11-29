@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Admin · Indigenous Crafts Platform</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya:wght@500;700&family=Alegreya+Sans:ital,wght@0,400;0,600;1,400&display=swap">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css">
+  <link rel="stylesheet" href="/css/style.css?v=4">
+  <script src="/js/config.js"></script>
+  <script src="/js/api.js"></script>
+  <script src="/js/crafts.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3/dist/cdn.min.js"></script>
+</head>
+<body>
+  <header id="site-header"></header>
+
+  <!-- Admin page (FR-6). Hiding the page is only for convenience: the API (/api/admin/**)
+       checks the admin role on every request, so a normal user gets 403 even with the URL. -->
+  <main class="container" x-data="adminPage()">
+    <p x-show="state === 'loading'" aria-busy="true">Loading…</p>
+    <article x-show="state === 'denied'" class="empty">
+      <p>This page is only for admins.</p>
+      <a href="/">Back to the home page</a>
+    </article>
+
+    <template x-if="state === 'done'">
+      <div>
+        <h1 class="admin-title">Admin</h1>
+
+        <!-- 1. Summary -->
+        <div class="stat-grid">
+          <div class="stat"><span>Users</span><strong x-text="stats.users"></strong></div>
+          <div class="stat"><span>Crafts</span><strong x-text="stats.crafts"></strong></div>
+          <div class="stat"><span>Removed crafts</span><strong x-text="stats.removedCrafts"></strong></div>
+          <div class="stat"><span>Comments</span><strong x-text="stats.comments"></strong></div>
+          <div class="stat"><span>Favorites</span><strong x-text="stats.favorites"></strong></div>
+        </div>
+
+        <div class="profile-tabs">
+          <button type="button" :aria-pressed="tab === 'users'" @click="show('users')">Users</button>
+          <button type="button" :aria-pressed="tab === 'crafts'" @click="show('crafts')">Removed crafts</button>
+          <button type="button" :aria-pressed="tab === 'comments'" @click="show('comments')">Comments</button>
+        </div>
+        <p class="field-error" x-show="error" x-text="error"></p>
+
+        <!-- 2. Users: block / unblock, make admin / remove admin -->
+        <section x-show="tab === 'users'">
+          <form class="admin-search" @submit.prevent="loadUsers(0)">
+            <input type="search" x-model="userQuery" placeholder="Search by username or e-mail" aria-label="Search users">
+            <button type="submit" class="secondary outline">Search</button>
+          </form>
+          <table class="admin-table">
+            <thead><tr><th>User</th><th>E-mail</th><th>Joined</th><th>Role</th><th>Status</th><th></th></tr></thead>
+            <tbody>
+              <template x-for="u in users.items" :key="u.id">
+                <tr :class="u.status === 'SUSPENDED' && 'muted-row'">
+                  <td><a :href="'/pages/profile.html?user=' + encodeURIComponent(u.username)" x-text="u.username"></a></td>
+                  <td x-text="u.email"></td>
+                  <td x-text="crafts.date(u.joinedAt)"></td>
+                  <td><span class="pill" :class="u.role === 'ADMIN' && 'pill-admin'" x-text="u.role === 'ADMIN' ? 'Admin' : 'User'"></span></td>
+                  <td><span class="pill" :class="u.status === 'SUSPENDED' && 'pill-blocked'"
+                            x-text="u.status === 'SUSPENDED' ? 'Blocked' : 'Active'"></span></td>
+                  <td class="row-actions">
+                    <template x-if="u.id !== me.id">
+                      <span>
+                        <button type="button" class="link-btn" @click="setRole(u, u.role === 'ADMIN' ? 'USER' : 'ADMIN')"
+                                x-text="u.role === 'ADMIN' ? 'Remove admin' : 'Make admin'"></button>
+                        <button type="button" class="link-btn danger-link"
+                                @click="setStatus(u, u.status === 'SUSPENDED' ? 'ACTIVE' : 'SUSPENDED')"
+                                x-text="u.status === 'SUSPENDED' ? 'Unblock' : 'Block'"></button>
+                      </span>
+                    </template>
+                    <small x-show="u.id === me.id">you</small>
+                  </td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+          <nav class="pager" x-show="users.totalPages > 1">
+            <button class="secondary outline" :disabled="users.page === 0" @click="loadUsers(users.page - 1)">Previous</button>
+            <span x-text="'Page ' + (users.page + 1) + ' of ' + users.totalPages"></span>
+            <button class="secondary outline" :disabled="users.page + 1 >= users.totalPages" @click="loadUsers(users.page + 1)">Next</button>
+          </nav>
+        </section>
+
+        <!-- 3. Removed crafts: soft delete keeps them, so they can come back -->
+        <section x-show="tab === 'crafts'">
+          <p class="empty" x-show="!removed.items.length">No removed crafts.</p>
+          <table class="admin-table" x-show="removed.items.length">
+            <thead><tr><th>Craft</th><th>Added by</th><th>Removed on</th><th></th></tr></thead>
+            <tbody>
+              <template x-for="c in removed.items" :key="c.id">
+                <tr>
+                  <td x-text="c.name"></td>
+                  <td x-text="c.author"></td>
+                  <td x-text="crafts.date(c.changedAt)"></td>
+                  <td class="row-actions"><button type="button" class="link-btn" @click="restore(c)">Restore</button></td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+        </section>
+
+        <!-- 4. Comments: the newest first, delete what breaks the rules -->
+        <section x-show="tab === 'comments'">
+          <p class="empty" x-show="!comments.items.length">No comments yet.</p>
+          <ul class="comment-list">
+            <template x-for="cm in comments.items" :key="cm.id">
+              <li>
+                <div class="comment-meta">
+                  <a :href="'/pages/profile.html?user=' + encodeURIComponent(cm.author)" x-text="cm.author"></a>
+                  <span>on <a :href="'/pages/craft.html?id=' + cm.craftId" x-text="cm.craftName"></a></span>
+                  <span x-text="crafts.date(cm.createdAt)"></span>
+                  <button type="button" class="link-btn" @click="deleteComment(cm)">Delete</button>
+                </div>
+                <p x-text="cm.body"></p>
+              </li>
+            </template>
+          </ul>
+        </section>
+      </div>
+    </template>
+  </main>
+
+  <footer id="site-footer"></footer>
+  <script src="/js/layout.js"></script>
+  <script>
+    function adminPage() {
+      const empty = { items: [], page: 0, totalPages: 0 };
+      return {
+        state: "loading", tab: "users", error: "", me: null,
+        stats: {}, users: { ...empty }, removed: { ...empty }, comments: { ...empty }, userQuery: "",
+
+        async init() {
+          this.me = await window.currentUser;
+          if (!this.me || this.me.role !== "ADMIN") { this.state = "denied"; return; }
+          await this.loadStats();
+          await this.loadUsers(0);
+          this.state = "done";
+        },
+
+        async show(tab) {
+          this.tab = tab;
+          this.error = "";
+          if (tab === "crafts") this.removed = await this.page("/admin/crafts/removed?page=0");
+          if (tab === "comments") this.comments = await this.page("/admin/comments?page=0");
+        },
+
+        async page(path) {
+          const r = await api.get(path);
+          if (r.status === 403) { this.state = "denied"; return { ...empty }; }
+          return r.ok ? r.body : { ...empty };
+        },
+        async loadStats() {
+          const r = await api.get("/admin/stats");
+          if (r.ok) this.stats = r.body;
+        },
+        async loadUsers(page) {
+          const q = this.userQuery.trim() ? `&q=${encodeURIComponent(this.userQuery.trim())}` : "";
+          this.users = await this.page(`/admin/users?page=${page}${q}`);
+        },
+
+        // Replace the row with what the server returned, so the table shows the saved state.
+        async setRole(u, role) {
+          if (!confirm(role === "ADMIN" ? `Make ${u.username} an admin?` : `Remove admin rights from ${u.username}?`)) return;
+          this.apply(await api.put(`/admin/users/${u.id}/role`, { role }));
+        },
+        async setStatus(u, status) {
+          if (status === "SUSPENDED" && !confirm(`Block ${u.username}? They will be logged out and cannot log in.`)) return;
+          this.apply(await api.put(`/admin/users/${u.id}/status`, { status }));
+        },
+        apply(r) {
+          if (!r.ok) { this.error = (r.body && r.body.detail) || "The change could not be saved."; return; }
+          this.error = "";
+          this.users.items = this.users.items.map((x) => (x.id === r.body.id ? r.body : x));
+        },
+
+        async restore(c) {
+          const r = await fetch(`${window.APP_CONFIG.API_BASE_URL}/admin/crafts/${c.id}/restore`, { method: "POST" });
+          if (!r.ok) { this.error = "The craft could not be restored."; return; }
+          this.removed.items = this.removed.items.filter((x) => x.id !== c.id);
+          await this.loadStats();
+        },
+        async deleteComment(cm) {
+          if (!confirm("Delete this comment?")) return;
+          const r = await api.del(`/comments/${cm.id}`);
+          if (r.status !== 204) { this.error = "The comment could not be deleted."; return; }
+          this.comments.items = this.comments.items.filter((x) => x.id !== cm.id);
+          await this.loadStats();
+        },
+      };
+    }
+  </script>
+</body>
+</html>

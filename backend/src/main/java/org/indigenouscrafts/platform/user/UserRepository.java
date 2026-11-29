@@ -2,6 +2,8 @@ package org.indigenouscrafts.platform.user;
 
 import java.util.Optional;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 /**
@@ -17,4 +19,8 @@ public interface UserRepository extends JpaRepository<AppUser, Long> {
     boolean existsByEmailIgnoreCase(String email);
 
     boolean existsByUsernameIgnoreCase(String username);
+
+    // Admin page: find people by a part of their username or e-mail.
+    Page<AppUser> findByUsernameContainingIgnoreCaseOrEmailContainingIgnoreCase(String username, String email,
+                                                                                Pageable pageable);
 }

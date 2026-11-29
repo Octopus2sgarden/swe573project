@@ -5,9 +5,12 @@ import org.indigenouscrafts.platform.auth.dto.TokenResponse;
 import org.indigenouscrafts.platform.security.TokenService;
 import org.indigenouscrafts.platform.user.AppUser;
 import org.indigenouscrafts.platform.user.UserRepository;
+import org.indigenouscrafts.platform.user.UserStatus;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class LoginService {
@@ -31,6 +34,12 @@ public class LoginService {
         if (user.getPasswordHash() == null
                 || !passwordEncoder.matches(request.password(), user.getPasswordHash())) {
             throw new InvalidCredentialsException();
+        }
+
+        // A suspended user (admin page) gets a clear message instead of "wrong password".
+        // Checked after the password, so nobody learns that an e-mail exists without knowing its password.
+        if (user.getStatus() == UserStatus.SUSPENDED) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "This account is suspended.");
         }
 
         String token = tokenService.createToken(user);

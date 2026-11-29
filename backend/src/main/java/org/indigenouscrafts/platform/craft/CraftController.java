@@ -9,6 +9,7 @@ import org.indigenouscrafts.platform.craft.dto.CraftSummary;
 import org.indigenouscrafts.platform.craft.dto.CreateCraftRequest;
 import org.indigenouscrafts.platform.craft.dto.MapMarker;
 import org.indigenouscrafts.platform.craft.dto.PageResponse;
+import org.indigenouscrafts.platform.security.CurrentUserConverter;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -90,11 +91,10 @@ public class CraftController {
         return ResponseEntity.noContent().build();
     }
 
-    // The role is in the token (TokenService), so no database query is needed to know if this is an admin.
+    // Admin = role from the database (CurrentUserConverter), so a removed admin right takes effect at once.
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@PathVariable Long id, @AuthenticationPrincipal Jwt jwt) {
-        boolean admin = "ADMIN".equals(jwt.getClaimAsString("role"));
-        craftService.remove(id, Long.valueOf(jwt.getSubject()), admin);
+        craftService.remove(id, Long.valueOf(jwt.getSubject()), CurrentUserConverter.isAdmin());
         return ResponseEntity.noContent().build();
     }
 }
