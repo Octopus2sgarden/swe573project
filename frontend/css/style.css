@@ -858,3 +858,11 @@ a.avatar:hover { background: #D9DFF0; }
 #compare-bar > span { flex: 1; }
 #compare-bar [role="button"] { width: auto; margin: 0; padding: 0.35rem 1rem; border-radius: 999px; }
 #compare-bar .link-btn { width: auto; margin: 0; padding: 0; border: 0; background: none; color: var(--rose-ink); }
+
+/* Videos (#56) */
+.video-row { display: grid; grid-template-columns: 3fr 2fr auto; gap: 0.5rem; align-items: center; margin-bottom: 0.4rem; }
+.video-row input { margin: 0; }
+.video { margin: 0 0 1.25rem; }
+.video-frame { position: relative; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; background: #000; }
+.video-frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.video figcaption { margin-top: 0.35rem; font-size: 0.92rem; }

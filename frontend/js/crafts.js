@@ -36,6 +36,33 @@ window.crafts = {
     return iso ? new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) : "";
   },
 
+  // n items in random order (Fisher–Yates shuffle on a copy): every order is equally likely.
+  pickRandom(items, n) {
+    const a = [...items];
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a.slice(0, n);
+  },
+
+  // Video link -> player address for YouTube and Vimeo (#56); null for any other site (shown as a link).
+  // youtube-nocookie.com is YouTube's privacy mode: no tracking cookies until the visitor presses play.
+  videoEmbed(url) {
+    let u;
+    try { u = new URL(url); } catch { return null; }
+    const host = u.hostname.replace(/^www\.|^m\./, "");
+    let id = null;
+    if (host === "youtu.be") id = u.pathname.slice(1);
+    else if (host === "youtube.com" || host === "youtube-nocookie.com") {
+      id = u.searchParams.get("v") || (u.pathname.match(/^\/(?:embed|shorts|live)\/([^/]+)/) || [])[1];
+    }
+    if (id && /^[\w-]{6,20}$/.test(id)) return `https://www.youtube-nocookie.com/embed/${id}`;
+    const vimeo = host === "vimeo.com" && u.pathname.match(/^\/(\d+)/);
+    if (vimeo) return `https://player.vimeo.com/video/${vimeo[1]}`;
+    return null;
+  },
+
   // ---- comparison (#62) ----
   // The chosen crafts are kept in the browser (localStorage), so the list survives moving
   // between pages. It is only a convenience: the compare page itself works from its URL.

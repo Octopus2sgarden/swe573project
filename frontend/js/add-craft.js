@@ -68,6 +68,7 @@ function craftForm() {
         { type: "WEIGHT", label: "Weight", note: "(in g)" },
       ].map((d) => ({ ...d, from: "", to: "" })),
       tags: [],
+      videos: [],          // video links (#56): { url, title }
       locations: [],       // places on the map (#39): { locationId?, name, country, region, latitude, longitude, role, note }
     },
     knownPlaces: [],       // places already on the map, so two crafts at one museum share it
@@ -162,6 +163,7 @@ function craftForm() {
       this.parent = c.parent;   // { id, name } or null
       this.browserOpen = false; // the category is already chosen
 
+      this.f.videos = c.videos.map((v) => ({ url: v.url, title: v.title || "" }));
       this.f.locations = c.locations.map((p) => ({ locationId: p.id, name: p.name, country: p.country,
         region: p.region, latitude: p.latitude, longitude: p.longitude, role: p.role, note: p.note || "" }));
 
@@ -436,6 +438,9 @@ function craftForm() {
         periodIds: this.periodId ? [Number(this.periodId)] : [],
         regions: this.sel.regions.map((t) => ({ termId: t.id, role: t.role })),
         tags: this.f.tags,
+        // Empty rows are left out; the backend checks that each link starts with http(s)://.
+        videos: this.f.videos.filter((v) => v.url.trim())
+          .map((v) => ({ url: v.url.trim(), title: orNull(v.title) })),
         locations: this.f.locations.map((p) => ({
           locationId: p.locationId || null, name: p.name, country: p.country || null, region: p.region || null,
           latitude: p.latitude, longitude: p.longitude, role: p.role, note: orNull(p.note) })),

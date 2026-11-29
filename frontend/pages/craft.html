@@ -90,6 +90,24 @@
             <section x-show="c.dyeMaking"><h2>Dyes and paints</h2><p x-text="c.dyeMaking"></p></section>
             <section x-show="c.transmission"><h2>How it is passed on</h2><p x-text="c.transmission"></p></section>
             <section x-show="c.heritageRecognition"><h2>Heritage recognition</h2><p x-text="c.heritageRecognition"></p></section>
+            <!-- #56: videos. YouTube (privacy mode, no cookies) and Vimeo play here; other sites open as a link. -->
+            <section x-show="c.videos.length">
+              <h2>Videos</h2>
+              <template x-for="v in c.videos" :key="v.url">
+                <figure class="video">
+                  <template x-if="crafts.videoEmbed(v.url)">
+                    <div class="video-frame">
+                      <iframe :src="crafts.videoEmbed(v.url)" :title="v.title || 'Video'" loading="lazy"
+                              allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+                              referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
+                    </div>
+                  </template>
+                  <figcaption>
+                    <a :href="v.url" target="_blank" rel="noopener noreferrer" x-text="v.title || v.url"></a>
+                  </figcaption>
+                </figure>
+              </template>
+            </section>
             <!-- #39: places on a small map -->
             <section x-show="c.locations.length">
               <h2>Places</h2>

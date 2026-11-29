@@ -15,6 +15,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -58,13 +59,23 @@ public record CreateCraftRequest(
 
         List<@NotBlank @Size(max = 50) String> tags,
 
-        @Size(max = 20) List<@Valid LocationInput> locations) {
+        @Size(max = 20) List<@Valid LocationInput> locations,
+
+        @Size(max = 10) List<@Valid VideoInput> videos) {
 
     /** One size value, e.g. WIDTH 30–50 (valueTo only for a range). */
     public record DimensionInput(
             @NotNull CraftDimension.Type type,
             @NotNull @DecimalMin("0") BigDecimal valueFrom,
             @DecimalMin("0") BigDecimal valueTo) {
+    }
+
+    /**
+     * A video link (#56). Only http(s) links: a "javascript:" link would run code when clicked (XSS).
+     */
+    public record VideoInput(
+            @NotBlank @Size(max = 500) @Pattern(regexp = "^https?://\\S+$", message = "must be a web link (https://…)") String url,
+            @Size(max = 200) String title) {
     }
 
     /**

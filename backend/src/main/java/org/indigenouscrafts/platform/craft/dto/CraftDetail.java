@@ -50,6 +50,7 @@ public record CraftDetail(
         List<String> tags,
         List<ImageResponse> images,
         List<Place> locations,
+        List<Video> videos,
         Instant createdAt,
         Instant updatedAt) {
 
@@ -60,6 +61,10 @@ public record CraftDetail(
     /** A vocabulary term on the craft. colorHex only for colors, role only for regions. */
     public record TermRef(Long id, String slug, String label, String localName,
                           String colorHex, RegionRole role) {
+    }
+
+    /** A video link (#56); the page decides how to show it (player for YouTube/Vimeo, link otherwise). */
+    public record Video(String url, String title) {
     }
 
     /** A place on the map with what you can do there (#39). */
@@ -113,6 +118,7 @@ public record CraftDetail(
                                 l.getLocation().getLatitude(), l.getLocation().getLongitude(),
                                 l.getRole(), l.getNote()))
                         .toList(),
+                craft.getVideos().stream().map(v -> new Video(v.getUrl(), v.getTitle())).toList(),
                 craft.getCreatedAt(),
                 craft.getUpdatedAt());
     }

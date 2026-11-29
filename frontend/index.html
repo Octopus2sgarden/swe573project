@@ -44,13 +44,17 @@
       </p>
     </section>
 
+    <!-- Featured crafts: 6 crafts WITH a photo, picked at random on every visit, so the home page
+         always looks good and every craft gets its turn. The newest crafts are on the crafts page
+         ("Newest first"). size=50 covers all crafts for now; the API allows at most 50 per page. -->
     <section x-data="{ state: 'loading', items: [] }"
-             x-init="api.get('/crafts?size=6')
-               .then(r => { items = r.ok ? r.body.items : []; state = r.ok ? 'done' : 'error'; })
+             x-init="api.get('/crafts?size=50')
+               .then(r => { items = r.ok ? crafts.pickRandom(r.body.items.filter(c => c.coverImageUrl), 6) : [];
+                            state = r.ok ? 'done' : 'error'; })
                .catch(() => { state = 'error'; })">
       <div class="section-head">
-        <h2>Recently added</h2>
-        <a href="/pages/crafts.html">All crafts</a>
+        <h2>Featured crafts</h2>
+        <a href="/pages/crafts.html">All crafts →</a>
       </div>
 
       <p x-show="state === 'loading'" aria-busy="true">Loading crafts…</p>
