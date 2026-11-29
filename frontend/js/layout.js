@@ -40,6 +40,7 @@
     if (user) {
       const initials = user.username.slice(0, 2).toUpperCase();
       authLinks.innerHTML = `
+        ${user.role === "ADMIN" ? '<a href="/pages/admin.html" class="nav-admin">Admin</a>' : ""}
         <a href="/pages/add-craft.html" role="button" class="nav-add">+ Add a craft</a>
         <a class="avatar" href="/pages/profile.html" title="Your profile">${escapeHtml(initials)}</a>
         <button type="button" class="link-btn" id="logout-btn">Log out</button>`;

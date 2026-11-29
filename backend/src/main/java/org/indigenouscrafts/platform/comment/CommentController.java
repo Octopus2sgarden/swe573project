@@ -2,6 +2,7 @@ package org.indigenouscrafts.platform.comment;
 
 import java.util.List;
 
+import org.indigenouscrafts.platform.security.CurrentUserConverter;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -41,6 +42,6 @@ public class CommentController {
     @DeleteMapping("/api/comments/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void remove(@PathVariable Long id, @AuthenticationPrincipal Jwt jwt) {
-        commentService.remove(id, Long.valueOf(jwt.getSubject()), "ADMIN".equals(jwt.getClaimAsString("role")));
+        commentService.remove(id, Long.valueOf(jwt.getSubject()), CurrentUserConverter.isAdmin());
     }
 }
