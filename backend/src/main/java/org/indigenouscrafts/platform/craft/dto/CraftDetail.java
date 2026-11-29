@@ -32,6 +32,7 @@ public record CraftDetail(
         String dyeMaking,
         CraftRef parent,
         String author,
+        Long authorId,
         Craft.Shape shape,
         Craft.LengthUnit lengthUnit,
         Craft.WeightUnit weightUnit,
@@ -76,9 +77,12 @@ public record CraftDetail(
                 craft.getDistinctiveFeatures(),
                 craft.getTransmission(),
                 craft.getDyeMaking(),
-                craft.getParent() == null ? null
+                // A removed parent is not linked: its page would say "not found".
+                craft.getParent() == null || craft.getParent().getStatus() != Craft.Status.PUBLISHED ? null
                         : new CraftRef(craft.getParent().getId(), craft.getParent().getName()),
                 craft.getCreatedBy().getUsername(),
+                // The page compares it with the logged-in user to show "Edit" / "Remove" (#34).
+                craft.getCreatedBy().getId(),
                 craft.getShape(),
                 craft.getLengthUnit(),
                 craft.getWeightUnit(),

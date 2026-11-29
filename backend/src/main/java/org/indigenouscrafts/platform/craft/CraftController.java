@@ -10,9 +10,11 @@ import org.indigenouscrafts.platform.craft.dto.PageResponse;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -20,7 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import jakarta.validation.Valid;
 
-/** REST endpoints for crafts: create (#32), list and detail (#33). Update and delete come in #34. */
+/** REST endpoints for crafts: create (#32), list and detail (#33), update and delete (#34). */
 @RestController
 @RequestMapping("/api/crafts")
 public class CraftController {
@@ -52,5 +54,24 @@ public class CraftController {
     @GetMapping("/{id}")
     public CraftDetail get(@PathVariable Long id) {
         return craftService.get(id);
+    }
+
+    /**
+     * PUT = replace the whole craft with the form's values (the edit form sends every field).
+     * 204 No Content: the page already has the data, it only needs to know it worked.
+     */
+    @PutMapping("/{id}")
+    public ResponseEntity<Void> update(@PathVariable Long id, @Valid @RequestBody CreateCraftRequest request,
+                                       @AuthenticationPrincipal Jwt jwt) {
+        craftService.update(id, request, Long.valueOf(jwt.getSubject()));
+        return ResponseEntity.noContent().build();
+    }
+
+    // The role is in the token (TokenService), so no database query is needed to know if this is an admin.
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> delete(@PathVariable Long id, @AuthenticationPrincipal Jwt jwt) {
+        boolean admin = "ADMIN".equals(jwt.getClaimAsString("role"));
+        craftService.remove(id, Long.valueOf(jwt.getSubject()), admin);
+        return ResponseEntity.noContent().build();
     }
 }

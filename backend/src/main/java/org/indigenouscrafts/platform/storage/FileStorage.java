@@ -44,6 +44,15 @@ public class FileStorage {
         }
     }
 
+    /** Deletes a file; a missing file is fine (it may have been deleted already). */
+    public void delete(String key) {
+        try {
+            Files.deleteIfExists(resolve(key));
+        } catch (IOException e) {
+            throw new UncheckedIOException("Cannot delete " + key, e);
+        }
+    }
+
     // Keys are made by us, but we still make sure a key can never point outside the folder ("../").
     private Path resolve(String key) {
         Path file = root.resolve(key).normalize();

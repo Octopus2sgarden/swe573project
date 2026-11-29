@@ -85,4 +85,6 @@ public class CraftImage {
     public boolean isCover() { return cover; }
     public int getSortOrder() { return sortOrder; }
     public Instant getCreatedAt() { return createdAt; }
+
+    public void setCover(boolean cover) { this.cover = cover; }
 }

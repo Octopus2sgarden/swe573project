@@ -1,5 +1,6 @@
 // Add-a-craft form (#36, #58). Layout: docs/mockups/add-craft.png.
 // Sends POST /api/crafts; vocabulary terms come from the term API (#55).
+// Edit mode (#34): add-craft.html?id=7 loads craft 7 into the same form and sends PUT /api/crafts/7.
 
 // The term API returns trees; pickers need a flat list with the path ("Ceramics › Çini").
 function flattenTerms(nodes, parents = []) {
@@ -26,7 +27,8 @@ function craftForm() {
   const searchKeys = [...chipVocabs.map((v) => v.key), "regions"];
 
   return {
-    state: "loading",
+    state: "loading",     // loading | guest | ready | missing | forbidden
+    editId: new URLSearchParams(window.location.search).get("id"),   // null = new craft
     sections: [
       { id: "basics", title: "Basics" },
       { id: "classification", title: "Classification" },
@@ -65,7 +67,8 @@ function craftForm() {
       ].map((d) => ({ ...d, from: "", to: "" })),
       tags: [],
     },
-    photos: [],            // { file, url (preview), caption, credit }
+    photos: [],            // new: { file, url (preview), caption, credit }; saved: { id, url, caption, credit, saved: true }
+    removedPhotoIds: [],   // saved photos the user removed; deleted on save
     photoError: "",
     progress: "",
     fieldErrors: {},
@@ -75,7 +78,6 @@ function craftForm() {
     async init() {
       const user = await window.currentUser;
       if (!user) { this.state = "guest"; return; }
-      this.state = "ready";
 
       const endpoints = { CATEGORY: "/categories", MATERIAL: "/materials", TECHNIQUE: "/techniques",
                           TOOL: "/tools", COLOR: "/colors", REGION: "/regions", PERIOD: "/periods" };
@@ -87,7 +89,12 @@ function craftForm() {
       }));
       // For "Kind of": the existing crafts (enough for now; a search endpoint comes with #43).
       const r = await api.get("/crafts?size=50");
-      this.allCrafts = r.ok ? r.body.items : [];
+      // A craft cannot be a kind of itself (the backend also rejects longer loops).
+      this.allCrafts = r.ok ? r.body.items.filter((c) => String(c.id) !== String(this.editId)) : [];
+
+      if (this.editId) await this.loadCraft(user);
+      // Show the form only now: in edit mode it would flash empty before the craft is filled in.
+      if (this.state === "loading") this.state = "ready";
 
       // Highlight the section in the left list while scrolling.
       window.addEventListener("scroll", () => {
@@ -100,6 +107,47 @@ function craftForm() {
     },
 
     err(field) { return this.fieldErrors[field]; },
+
+    // ---- edit mode (#34): fill the form with the saved craft ----
+    async loadCraft(user) {
+      const r = await api.get(`/crafts/${encodeURIComponent(this.editId)}`);
+      if (!r.ok) { this.state = "missing"; return; }
+      const c = r.body;
+      if (c.authorId !== user.id) { this.state = "forbidden"; return; }
+      document.title = `Edit ${c.name} · Indigenous Crafts Platform`;
+
+      const text = (x) => x || "";
+      Object.assign(this.f, {
+        name: c.name, localName: text(c.localName), altNames: [...c.altNames], description: c.description,
+        culturalRelevance: text(c.culturalRelevance), history: text(c.history),
+        heritageRecognition: text(c.heritageRecognition), transmission: text(c.transmission),
+        dyeMaking: text(c.dyeMaking), distinctiveFeatures: text(c.distinctiveFeatures),
+        steps: c.steps.length ? [...c.steps] : [""],
+        shape: text(c.shape), lengthUnit: c.lengthUnit || "CM", weightUnit: c.weightUnit || "G",
+        sizeNote: text(c.sizeNote), tags: [...c.tags],
+      });
+      for (const d of c.dimensions) {
+        const row = this.f.dimensions.find((x) => x.type === d.type);
+        if (row) { row.from = String(d.valueFrom); row.to = d.valueTo === null ? "" : String(d.valueTo); }
+      }
+
+      // The detail gives { id, label, … }; the pickers need the same objects as in opts (with path).
+      const asOption = (vocab, t) => ({ ...(this.opts[vocab].find((o) => o.id === t.id)
+                                           || { id: t.id, label: t.label, localName: t.localName,
+                                                altLabels: [], colorHex: t.colorHex, path: t.label }) });
+      this.sel.categoryIds = c.categories.map((t) => asOption("CATEGORY", t));
+      this.sel.materialIds = c.materials.map((t) => asOption("MATERIAL", t));
+      this.sel.techniqueIds = c.techniques.map((t) => asOption("TECHNIQUE", t));
+      this.sel.toolIds = c.tools.map((t) => asOption("TOOL", t));
+      this.sel.colorIds = c.colors.map((t) => asOption("COLOR", t));
+      this.sel.regions = c.regions.map((t) => ({ ...asOption("REGION", t), role: t.role || "ORIGIN" }));
+      this.periodId = c.periods.length ? c.periods[0].id : "";
+      this.parent = c.parent;   // { id, name } or null
+      this.browserOpen = false; // the category is already chosen
+
+      this.photos = c.images.map((img) => ({ id: img.id, url: img.url, caption: text(img.caption),
+                                             credit: text(img.credit), saved: true }));
+    },
 
     // ---- category browser ----
     columns() {
@@ -213,25 +261,35 @@ function craftForm() {
       event.target.value = "";   // so the same file can be chosen again
     },
     removePhoto(i) {
-      URL.revokeObjectURL(this.photos[i].url);
+      const ph = this.photos[i];
+      // A saved photo is deleted on the server only when the user saves the form (they can still cancel).
+      if (ph.saved) this.removedPhotoIds.push(ph.id);
+      else URL.revokeObjectURL(ph.url);
       this.photos.splice(i, 1);
     },
 
     // Photos are sent one by one after the craft exists, because they need its id.
+    // In edit mode, removed photos are deleted first, then only the new ones are uploaded.
     async uploadPhotos(craftId) {
       const failed = [];
-      for (let i = 0; i < this.photos.length; i++) {
-        this.progress = `Uploading photo ${i + 1} of ${this.photos.length}…`;
+      for (const id of this.removedPhotoIds) {
+        const r = await api.del(`/images/${id}`);
+        if (!r.ok && r.status !== 404) failed.push(`removing a photo: ${(r.body && r.body.detail) || "failed"}`);
+      }
+      const added = this.photos.filter((ph) => !ph.saved);
+      for (let i = 0; i < added.length; i++) {
+        this.progress = `Uploading photo ${i + 1} of ${added.length}…`;
         const form = new FormData();
-        form.append("file", this.photos[i].file);
-        if (this.photos[i].caption.trim()) form.append("caption", this.photos[i].caption.trim());
-        if (this.photos[i].credit.trim()) form.append("credit", this.photos[i].credit.trim());
+        form.append("file", added[i].file);
+        if (added[i].caption.trim()) form.append("caption", added[i].caption.trim());
+        if (added[i].credit.trim()) form.append("credit", added[i].credit.trim());
         const r = await api.upload(`/crafts/${craftId}/images`, form);
-        if (!r.ok) failed.push(`${this.photos[i].file.name}: ${(r.body && r.body.detail) || "upload failed"}`);
+        if (!r.ok) failed.push(`${added[i].file.name}: ${(r.body && r.body.detail) || "upload failed"}`);
       }
       this.progress = "";
       return failed;
     },
+    photosChanged() { return this.removedPhotoIds.length > 0 || this.photos.some((ph) => !ph.saved); },
 
     // ---- completeness and required fields ----
     missing() {
@@ -309,12 +367,14 @@ function craftForm() {
       }
 
       this.saving = true;
-      const r = await api.post("/crafts", this.payload());
+      const r = this.editId
+        ? await api.put(`/crafts/${encodeURIComponent(this.editId)}`, this.payload())
+        : await api.post("/crafts", this.payload());
       this.saving = false;
 
-      if (r.status === 201) {
-        const id = r.body.id;
-        if (this.photos.length) {
+      if (r.status === 201 || r.status === 204) {
+        const id = this.editId || r.body.id;
+        if (this.photosChanged()) {
           this.saving = true;
           let failed;
           try {
@@ -325,7 +385,7 @@ function craftForm() {
           this.saving = false;
           if (failed.length) {
             // The craft is saved; say which photos did not make it instead of silently dropping them.
-            this.error = "The craft was published, but some photos could not be uploaded: " + failed.join("; ");
+            this.error = "The craft was saved, but some photos could not be updated: " + failed.join("; ");
             this.progress = "";
             setTimeout(() => { window.location.href = "/pages/craft.html?id=" + id; }, 6000);
             return;
@@ -334,6 +394,8 @@ function craftForm() {
         window.location.href = "/pages/craft.html?id=" + id;
       } else if (r.status === 401) {
         window.location.href = "/pages/login.html";
+      } else if (r.status === 403 || r.status === 404) {
+        this.error = (r.body && r.body.detail) || "This craft cannot be edited.";
       } else if (r.status === 400 && r.body) {
         // Two shapes: annotation errors { errors: { field: msg } } or a rule error { field, detail }.
         if (r.body.errors) {
