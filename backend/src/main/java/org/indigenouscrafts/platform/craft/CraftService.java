@@ -169,12 +169,18 @@ public class CraftService {
                 ? Sort.by(Sort.Direction.ASC, "name")
                 : Sort.by(Sort.Direction.DESC, "createdAt");
         PageRequest pageRequest = PageRequest.of(Math.max(page, 0), Math.clamp(size, 1, MAX_PAGE_SIZE), sort);
-        Page<Craft> crafts = craftRepository.findAll(specification(search), pageRequest);
+        return summaries(craftRepository.findAll(specification(search), pageRequest));
+    }
+
+    /**
+     * A page of crafts as cards: the list, the search, favorites (#46) and the profile (#47).
+     * Must run inside a transaction, because terms and author are loaded lazily.
+     */
+    PageResponse<CraftSummary> summaries(Page<Craft> crafts) {
         // Cover photos of all crafts on this page with one query: craft id -> photo URL.
-        Map<Long, String> covers = imageRepository
+        Map<Long, String> covers = crafts.isEmpty() ? Map.of() : imageRepository
                 .findCoversByCraftIds(crafts.getContent().stream().map(Craft::getId).toList()).stream()
                 .collect(Collectors.toMap(i -> i.getCraft().getId(), i -> ImageResponse.urlOf(i.getId())));
-        // Mapping happens inside the transaction, because terms and author are loaded lazily.
         return PageResponse.of(crafts, c -> CraftSummary.from(c, covers.get(c.getId())));
     }
 

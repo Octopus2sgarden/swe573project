@@ -40,8 +40,15 @@
               <span>— a kind of <a :href="'/pages/craft.html?id=' + c.parent.id" x-text="c.parent.name"></a></span>
             </template>
           </p>
-          <!-- #34: the owner may edit and remove; an admin may remove (moderation). -->
-          <div class="owner-actions" x-show="canEdit() || canRemove()">
+          <!-- #46: favorites (everyone sees the count; a guest is sent to log in).
+               #34: the owner may edit and remove; an admin may remove (moderation). -->
+          <div class="owner-actions">
+            <button type="button" class="fav-btn" :aria-pressed="fav.favorite" @click="toggleFavorite()" :disabled="fav.busy"
+                    :title="fav.favorite ? 'Remove from your favorites' : 'Add to your favorites'">
+              <span aria-hidden="true" x-text="fav.favorite ? '♥' : '♡'"></span>
+              <span x-text="fav.favorite ? 'Saved' : 'Save'"></span>
+              <span class="fav-count" x-show="fav.count > 0" x-text="fav.count"></span>
+            </button>
             <a x-show="canEdit()" :href="'/pages/add-craft.html?id=' + c.id" role="button" class="secondary outline">Edit</a>
             <button type="button" x-show="canRemove()" class="outline danger" @click="remove()" :aria-busy="removing" :disabled="removing">Remove</button>
           </div>
@@ -134,6 +141,32 @@
             </dl>
           </aside>
         </div>
+
+        <!-- #45: comments, oldest first. Guests read; logged-in users write. -->
+        <section class="comments">
+          <h2>Comments <span class="fav-count" x-show="comments.length" x-text="comments.length"></span></h2>
+          <p class="field-help" x-show="!comments.length">No comments yet. Share what you know about this craft.</p>
+          <ul class="comment-list">
+            <template x-for="cm in comments" :key="cm.id">
+              <li>
+                <div class="comment-meta">
+                  <a :href="'/pages/profile.html?user=' + encodeURIComponent(cm.author)" x-text="cm.author"></a>
+                  <span x-text="crafts.date(cm.createdAt)"></span>
+                  <button type="button" class="link-btn" x-show="canDeleteComment(cm)" @click="deleteComment(cm)">Delete</button>
+                </div>
+                <p x-text="cm.body"></p>
+              </li>
+            </template>
+          </ul>
+          <template x-if="user">
+            <form class="comment-form" @submit.prevent="addComment()">
+              <textarea x-model="newComment" rows="3" maxlength="2000" placeholder="Add a comment…" aria-label="Your comment"></textarea>
+              <small class="field-error" x-show="commentError" x-text="commentError"></small>
+              <button type="submit" :aria-busy="posting" :disabled="posting || !newComment.trim()">Post comment</button>
+            </form>
+          </template>
+          <p x-show="!user"><a href="/pages/login.html">Log in</a> to write a comment.</p>
+        </section>
       </div>
     </template>
   </main>
@@ -147,6 +180,8 @@
         c: null,
         user: null,  // logged-in user, or null for a guest
         removing: false,
+        fav: { count: 0, favorite: false, busy: false },
+        comments: [], newComment: "", posting: false, commentError: "",
         removeError: "",
         active: 0,   // which photo is shown large
         async load() {
@@ -158,6 +193,10 @@
             if (!r.ok) { this.state = "error"; return; }
             this.c = r.body;
             this.user = await window.currentUser;
+            const f = await api.get(`/crafts/${this.c.id}/favorite`);
+            if (f.ok) Object.assign(this.fav, f.body);
+            const cm = await api.get(`/crafts/${this.c.id}/comments`);
+            if (cm.ok) this.comments = cm.body;
             this.state = "done";
             if (r.body.locations.length) this.$nextTick(() => this.drawMap());
             document.title = `${r.body.name} · Indigenous Crafts Platform`;
@@ -172,6 +211,31 @@
               `<strong>${places.escape(p.name)}</strong><br>${places.escape(places.roles[p.role])}`).addTo(map);
           }
           places.fit(map, this.c.locations.map((p) => [p.latitude, p.longitude]));
+        },
+        canDeleteComment(cm) {
+          return !!this.user && (this.user.id === cm.authorId || this.user.role === "ADMIN");
+        },
+        async addComment() {
+          this.posting = true;
+          this.commentError = "";
+          const r = await api.post(`/crafts/${this.c.id}/comments`, { body: this.newComment });
+          this.posting = false;
+          if (r.status === 201) { this.comments.push(r.body); this.newComment = ""; }
+          else if (r.status === 401) window.location.href = "/pages/login.html";
+          else this.commentError = (r.body && r.body.detail) || "The comment could not be posted. Try again.";
+        },
+        async deleteComment(cm) {
+          if (!confirm("Delete this comment?")) return;
+          const r = await api.del(`/comments/${cm.id}`);
+          if (r.status === 204) this.comments = this.comments.filter((x) => x.id !== cm.id);
+        },
+        async toggleFavorite() {
+          if (!this.user) { window.location.href = "/pages/login.html"; return; }
+          this.fav.busy = true;
+          const path = `/crafts/${this.c.id}/favorite`;
+          const r = this.fav.favorite ? await api.del(path) : await api.put(path);
+          if (r.ok) Object.assign(this.fav, r.body);
+          this.fav.busy = false;
         },
         // The buttons only hide what the user cannot do; the backend checks again (403 otherwise).
         canEdit() { return !!this.user && this.user.id === this.c.authorId; },

@@ -31,7 +31,8 @@ public class SecurityConfig {
                         // Guests can browse crafts and the vocabularies, but not change anything (#33).
                         .requestMatchers(HttpMethod.GET, "/api/crafts", "/api/crafts/*",
                                 "/api/categories", "/api/materials", "/api/techniques", "/api/tools",
-                                "/api/colors", "/api/regions", "/api/periods", "/api/images/*").permitAll()
+                                "/api/colors", "/api/regions", "/api/periods", "/api/images/*",
+                                "/api/crafts/*/favorite", "/api/crafts/*/comments", "/api/users/*").permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth2 -> oauth2.jwt(jwt -> jwt

@@ -774,3 +774,23 @@ h1 { font-size: 2.6rem; line-height: 1.15; }
 .result-bar .link-btn { width: auto; margin: 0; padding: 0; border: 0; background: none; color: var(--indigo); font-size: 0.85rem; }
 .sort { display: flex; align-items: center; gap: 0.5rem; margin: 0; font-size: 0.9rem; }
 .sort select { width: auto; margin: 0; padding-block: 0.3rem; font-size: 0.9rem; }
+
+/* Favorites (#46): a quiet outlined heart; rose when saved */
+.fav-btn { display: inline-flex; align-items: center; gap: 0.35rem; background: #fff; color: var(--rose-ink);
+  border: 1px solid #DCC3BE; }
+.fav-btn[aria-pressed="true"] { background: #F3E4E1; border-color: var(--madder); }
+.fav-btn:hover { border-color: var(--madder); color: var(--rose-ink); background: #FBF1EF; }
+.fav-count { padding: 0 0.45rem; border-radius: 999px; background: #EBDDD9; font-size: 0.8rem; }
+
+/* Comments (#45) */
+.comments { max-width: 42rem; margin-top: 2.5rem; padding-top: 1.5rem; border-top: 1px solid var(--line); }
+.comments h2 { font-size: 1.5rem; display: flex; align-items: center; gap: 0.5rem; }
+.comment-list { list-style: none; padding: 0; margin: 0 0 1rem; }
+.comment-list li { list-style: none; padding: 0.85rem 1rem; margin-bottom: 0.6rem; background: #fff;
+  border: 1px solid var(--line); border-radius: 12px; }
+.comment-list p { margin: 0.25rem 0 0; white-space: pre-line; }
+.comment-meta { display: flex; gap: 0.6rem; align-items: baseline; font-size: 0.85rem; color: var(--pico-muted-color); }
+.comment-meta a { font-weight: 600; }
+.comment-meta .link-btn { margin-left: auto; width: auto; padding: 0; border: 0; background: none; color: var(--rose-ink); font-size: 0.85rem; }
+.comment-form textarea { background: #fff; }
+.comment-form button { width: auto; }
