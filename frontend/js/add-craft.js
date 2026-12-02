@@ -17,6 +17,18 @@ function norm(text) {
   return (text || "").toLocaleLowerCase("tr").normalize("NFD").replace(/\p{M}/gu, "").replace(/ı/g, "i");
 }
 
+// Size fields of one part (V10). Same types as the craft; the craft's units are used.
+const PART_DIMS = [
+  { type: "WIDTH", label: "Width" }, { type: "HEIGHT", label: "Height" }, { type: "DEPTH", label: "Depth" },
+  { type: "DIAMETER", label: "Diameter" }, { type: "WEIGHT", label: "Weight" },
+];
+
+// An empty part card. mq / mopen = the material search box of this card.
+function newPart() {
+  return { name: "", note: "", materials: [], colors: [], mq: "", mopen: false,
+           dims: Object.fromEntries(PART_DIMS.map((d) => [d.type, { from: "", to: "" }])) };
+}
+
 function craftForm() {
   const chipVocabs = [
     { key: "materialIds",  vocab: "MATERIAL",  title: "Materials",  hint: "What is it made of? e.g. gum tragacanth, ox gall" },
@@ -43,6 +55,7 @@ function craftForm() {
 
     chipVocabs,
     regionVocab,
+    partDims: PART_DIMS,
     opts: { CATEGORY: [], MATERIAL: [], TECHNIQUE: [], TOOL: [], COLOR: [], REGION: [], PERIOD: [] },
     categoryTree: [],
     path: [],                // open nodes in the category browser, one per column
@@ -70,6 +83,7 @@ function craftForm() {
       tags: [],
       videos: [],          // video links (#56): { url, title }
       locations: [],       // places on the map (#39): { locationId?, name, country, region, latitude, longitude, role, note }
+      parts: [],           // parts of the craft (V10), see newPart()
     },
     knownPlaces: [],       // places already on the map, so two crafts at one museum share it
     placeQuery: "", placeResults: [], placeSearching: false, placeError: "",
@@ -167,6 +181,17 @@ function craftForm() {
       this.f.locations = c.locations.map((p) => ({ locationId: p.id, name: p.name, country: p.country,
         region: p.region, latitude: p.latitude, longitude: p.longitude, role: p.role, note: p.note || "" }));
 
+      // Parts: the detail gives term objects; the pickers need the ones from opts (with path).
+      this.f.parts = c.parts.map((p) => {
+        const part = { ...newPart(), name: p.name, note: text(p.note),
+                       materials: p.materials.map((t) => asOption("MATERIAL", t)),
+                       colors: p.colors.map((t) => asOption("COLOR", t)) };
+        for (const d of p.dimensions) {
+          part.dims[d.type] = { from: String(d.valueFrom), to: d.valueTo === null ? "" : String(d.valueTo) };
+        }
+        return part;
+      });
+
       this.photos = c.images.map((img) => ({ id: img.id, url: img.url, caption: text(img.caption),
                                              credit: text(img.credit), saved: true }));
     },
@@ -248,6 +273,41 @@ function craftForm() {
         s.error = (r.body && r.body.detail) || "The term could not be added.";
       }
     },
+
+    // ---- parts (V10): "+ Add part" adds an empty card ----
+    addPart() {
+      if (this.f.parts.length >= 20) return;   // the backend allows at most 20
+      this.f.parts.push(newPart());
+      // Put the cursor in the new card's name field.
+      this.$nextTick(() => {
+        const inputs = document.querySelectorAll(".part-name");
+        if (inputs.length) inputs[inputs.length - 1].focus();
+      });
+    },
+    removePart(i) { this.f.parts.splice(i, 1); },
+    // Materials not yet on this part that match what was typed (same matching as the craft's pickers).
+    partMaterials(p) {
+      const text = norm(p.mq.trim());
+      return this.opts.MATERIAL
+        .filter((o) => !p.materials.some((m) => m.id === o.id))
+        .filter((o) => !text || norm(o.path).includes(text) || norm(o.localName).includes(text)
+                       || o.altLabels.some((a) => norm(a).includes(text)))
+        .slice(0, 20);
+    },
+    pickPartMaterial(p, o) {
+      p.materials.push({ ...o });
+      p.mq = "";
+      p.mopen = false;
+    },
+    partMaterialEnter(p) {
+      const first = this.partMaterials(p)[0];
+      if (first && p.mq.trim()) this.pickPartMaterial(p, first);
+    },
+    togglePartColor(p, c) {
+      if (p.colors.some((x) => x.id === c.id)) p.colors = p.colors.filter((x) => x.id !== c.id);
+      else p.colors.push({ ...c });
+    },
+    partHasColor(p, id) { return p.colors.some((x) => x.id === id); },
 
     // ---- "Kind of" (parent craft) ----
     parentMatches() {
@@ -395,7 +455,7 @@ function craftForm() {
         this.sel.materialIds.length, this.sel.techniqueIds.length, this.sel.regions.length, this.periodId,
         this.f.history.trim(), this.f.steps.some((s) => s.trim()), this.f.dimensions.some((d) => d.from !== ""),
         this.f.distinctiveFeatures.trim(), this.f.tags.length, this.f.transmission.trim(), this.photos.length,
-        this.f.locations.length,
+        this.f.locations.length, this.f.parts.length,
       ];
       return Math.round((filled.filter(Boolean).length / filled.length) * 100);
     },
@@ -409,8 +469,21 @@ function craftForm() {
         .filter((d) => d.from !== "" && d.from !== null && !(flat && d.type === "DEPTH"))
         .map((d) => ({ type: d.type, valueFrom: Number(d.from),
                        valueTo: d.to === "" || d.to === null ? null : Number(d.to) }));
-      const hasLength = dimensions.some((d) => d.type !== "WEIGHT");
-      const hasWeight = dimensions.some((d) => d.type === "WEIGHT");
+      // Parts: empty cards (no name) are left out; empty size fields too.
+      const parts = this.f.parts.filter((p) => p.name.trim()).map((p) => ({
+        name: p.name.trim(),
+        note: orNull(p.note),
+        dimensions: PART_DIMS
+          .filter((d) => p.dims[d.type].from !== "" && p.dims[d.type].from !== null && !(flat && d.type === "DEPTH"))
+          .map((d) => ({ type: d.type, valueFrom: Number(p.dims[d.type].from),
+                         valueTo: p.dims[d.type].to === "" || p.dims[d.type].to === null ? null : Number(p.dims[d.type].to) })),
+        materialIds: p.materials.map((t) => t.id),
+        colorIds: p.colors.map((t) => t.id),
+      }));
+      // Parts share the craft's units, so their sizes count too.
+      const allDims = [...dimensions, ...parts.flatMap((p) => p.dimensions)];
+      const hasLength = allDims.some((d) => d.type !== "WEIGHT");
+      const hasWeight = allDims.some((d) => d.type === "WEIGHT");
       return {
         name: this.f.name.trim(),
         localName: orNull(this.f.localName),
@@ -444,6 +517,7 @@ function craftForm() {
         locations: this.f.locations.map((p) => ({
           locationId: p.locationId || null, name: p.name, country: p.country || null, region: p.region || null,
           latitude: p.latitude, longitude: p.longitude, role: p.role, note: orNull(p.note) })),
+        parts,
       };
     },
 

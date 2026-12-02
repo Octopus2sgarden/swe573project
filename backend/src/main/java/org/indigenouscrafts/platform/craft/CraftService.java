@@ -21,6 +21,7 @@ import org.indigenouscrafts.platform.craft.dto.MapRow;
 import org.indigenouscrafts.platform.craft.dto.PageResponse;
 import org.indigenouscrafts.platform.craft.dto.CreateCraftRequest.DimensionInput;
 import org.indigenouscrafts.platform.craft.dto.CreateCraftRequest.LocationInput;
+import org.indigenouscrafts.platform.craft.dto.CreateCraftRequest.PartInput;
 import org.indigenouscrafts.platform.craft.dto.CreateCraftRequest.RegionInput;
 import org.indigenouscrafts.platform.location.Location;
 import org.indigenouscrafts.platform.location.LocationRepository;
@@ -132,6 +133,7 @@ public class CraftService {
         craft.replaceTags(resolveTags(request.tags()));
         craft.replaceLocations(resolveLocations(request.locations(), userId));
         craft.replaceVideos(videos(request.videos()));
+        craft.replaceParts(resolveParts(craft, request));
     }
 
     /**
@@ -265,15 +267,25 @@ public class CraftService {
         craft.setWeightUnit(request.weightUnit());
         craft.setSizeNote(trimToNull(request.sizeNote()));
 
+        List<CraftDimension> dimensions = checkedDimensions(request.dimensions(), request, "dimensions", "");
+        craft.replaceDimensions(dimensions);
+    }
+
+    /**
+     * The size rules, shared by the craft and its parts (V10): one row per type, a range must
+     * not go backwards, and a number needs a unit. field/prefix only shape the error message.
+     */
+    private static List<CraftDimension> checkedDimensions(List<DimensionInput> inputs, CreateCraftRequest request,
+                                                          String field, String prefix) {
         List<CraftDimension> dimensions = new ArrayList<>();
         Set<CraftDimension.Type> seen = EnumSet.noneOf(CraftDimension.Type.class);
-        for (DimensionInput d : orEmpty(request.dimensions())) {
+        for (DimensionInput d : orEmpty(inputs)) {
             // The table's primary key is (craft_id, dimension): one row per type.
             if (!seen.add(d.type())) {
-                throw new InvalidCraftException("dimensions", d.type() + " is given twice.");
+                throw new InvalidCraftException(field, prefix + d.type() + " is given twice.");
             }
             if (d.valueTo() != null && d.valueTo().compareTo(d.valueFrom()) < 0) {
-                throw new InvalidCraftException("dimensions", d.type() + ": the range end is smaller than the start.");
+                throw new InvalidCraftException(field, prefix + d.type() + ": the range end is smaller than the start.");
             }
             // A number without a unit means nothing ("30" — cm? inches?).
             if (LENGTH_TYPES.contains(d.type()) && request.lengthUnit() == null) {
@@ -284,7 +296,39 @@ public class CraftService {
             }
             dimensions.add(new CraftDimension(d.type(), d.valueFrom(), d.valueTo()));
         }
-        craft.replaceDimensions(dimensions);
+        return dimensions;
+    }
+
+    // ---- parts (V10) ----------------------------------------------------------
+
+    /**
+     * Builds the craft's parts in the form's order. Materials and colors are loaded with one
+     * query for all parts, and checked like the craft's own terms (a color id in materialIds
+     * is rejected). On edit the old parts are replaced, the same as steps and videos.
+     */
+    private List<CraftPart> resolveParts(Craft craft, CreateCraftRequest request) {
+        List<PartInput> inputs = orEmpty(request.parts());
+        Set<Long> termIds = inputs.stream()
+                .flatMap(p -> Stream.concat(orEmpty(p.materialIds()).stream(), orEmpty(p.colorIds()).stream()))
+                .collect(Collectors.toSet());
+        // No query at all when no part has terms (most crafts).
+        Map<Long, OntologyTerm> termsById = termIds.isEmpty() ? Map.of() : termRepository.findAllById(termIds).stream()
+                .collect(Collectors.toMap(OntologyTerm::getId, Function.identity()));
+
+        List<CraftPart> parts = new ArrayList<>();
+        for (PartInput in : inputs) {
+            String prefix = "Part \"" + in.name().trim() + "\": ";
+            List<OntologyTerm> terms = new ArrayList<>();
+            for (Long id : new LinkedHashSet<>(orEmpty(in.materialIds()))) {
+                terms.add(checkedTerm(id, Vocabulary.MATERIAL, "parts", termsById));
+            }
+            for (Long id : new LinkedHashSet<>(orEmpty(in.colorIds()))) {
+                terms.add(checkedTerm(id, Vocabulary.COLOR, "parts", termsById));
+            }
+            parts.add(new CraftPart(craft, parts.size() + 1, in.name().trim(), trimToNull(in.note()),
+                    checkedDimensions(in.dimensions(), request, "parts", prefix), terms));
+        }
+        return parts;
     }
 
     // ---- vocabulary terms ----------------------------------------------------

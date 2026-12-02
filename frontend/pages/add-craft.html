@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya:wght@500;700&family=Alegreya+Sans:ital,wght@0,400;0,600;1,400&display=swap">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="/css/style.css?v=4">
+  <link rel="stylesheet" href="/css/style.css?v=5">
   <script src="/js/config.js"></script>
   <script src="/js/api.js"></script>
   <script src="/js/crafts.js"></script>
@@ -325,6 +325,85 @@
             <label>Note on size
               <input type="text" x-model="f.sizeNote" maxlength="200" placeholder="e.g. Size depends on the size of the loom.">
             </label>
+          </div>
+
+          <!-- Parts (V10): e.g. body, neck and strings of a bağlama. Each part has its own
+               size (in the units chosen above), materials and colors. -->
+          <div class="parts-box">
+            <p class="box-title">Parts <span class="optional">(optional)</span></p>
+            <small class="field-help">Does the craft have distinct parts? Add each one with its own size, materials and colors.
+              Sizes use the units chosen above.</small>
+            <small class="field-error" x-show="err('parts')" x-text="err('parts')"></small>
+
+            <template x-for="(p, i) in f.parts" :key="i">
+              <div class="part-card">
+                <div class="part-head">
+                  <span class="step-no" x-text="i + 1"></span>
+                  <input type="text" class="part-name" x-model="p.name" maxlength="120"
+                         placeholder="Part name, e.g. Body (gövde)" :aria-label="'Name of part ' + (i + 1)">
+                  <button type="button" class="link-btn" @click="removePart(i)" :aria-label="'Remove part ' + (i + 1)">Remove</button>
+                </div>
+
+                <!-- Materials: search the MATERIAL vocabulary, like the craft's picker -->
+                <div class="picker-box" @click.outside="p.mopen = false">
+                  <span class="seg-label">Materials</span>
+                  <div class="chip-input">
+                    <template x-for="t in p.materials" :key="t.id">
+                      <span class="chip"><span x-text="crafts.termLabel(t)"></span>
+                        <button type="button" class="chip-remove" @click.stop="p.materials = p.materials.filter((x) => x.id !== t.id)"
+                                :aria-label="'Remove ' + t.label">×</button></span>
+                    </template>
+                    <input type="text" x-model="p.mq" placeholder="Add material…" autocomplete="off"
+                           :aria-label="'Materials of part ' + (i + 1)"
+                           @focus="p.mopen = true" @input="p.mopen = true"
+                           @keydown.enter.prevent="partMaterialEnter(p)" @keydown.escape="p.mopen = false">
+                  </div>
+                  <ul class="picker-list" x-show="p.mopen && partMaterials(p).length">
+                    <template x-for="o in partMaterials(p)" :key="o.id">
+                      <li><button type="button" @click="pickPartMaterial(p, o)">
+                        <span x-text="o.path"></span>
+                        <small x-show="o.localName && o.localName !== o.label" x-text="o.localName"></small>
+                      </button></li>
+                    </template>
+                  </ul>
+                </div>
+
+                <!-- Colors: the same swatches as the craft -->
+                <span class="seg-label">Colors</span>
+                <div class="swatches">
+                  <template x-for="c in opts.COLOR" :key="c.id">
+                    <button type="button" class="swatch-btn" :style="'background:' + (c.colorHex || '#fff')"
+                            :aria-pressed="partHasColor(p, c.id)" :title="crafts.termLabel(c)" :aria-label="c.label"
+                            @click="togglePartColor(p, c)"></button>
+                  </template>
+                </div>
+
+                <!-- Size: one column per dimension, "to" only for a range -->
+                <table class="dimensions part-dimensions">
+                  <thead><tr><th></th>
+                    <template x-for="d in partDims" :key="d.type">
+                      <th x-text="d.label + ' (' + (d.type === 'WEIGHT' ? f.weightUnit : f.lengthUnit).toLowerCase() + ')'"></th>
+                    </template></tr></thead>
+                  <tbody>
+                    <template x-for="end in ['from', 'to']" :key="end">
+                      <tr>
+                        <th x-text="end === 'from' ? 'From' : 'To'"></th>
+                        <template x-for="d in partDims" :key="d.type">
+                          <td><input type="number" min="0" step="0.01" x-model="p.dims[d.type][end]" placeholder="—"
+                                     :disabled="d.type === 'DEPTH' && f.shape === 'FLAT'"
+                                     :aria-label="d.label + ' ' + end + ', part ' + (i + 1)"></td>
+                        </template>
+                      </tr>
+                    </template>
+                  </tbody>
+                </table>
+
+                <label>Note
+                  <input type="text" x-model="p.note" maxlength="2000" placeholder="e.g. Carved from one piece of mulberry wood.">
+                </label>
+              </div>
+            </template>
+            <button type="button" class="secondary outline small-btn" @click="addPart()" x-show="f.parts.length < 20">+ Add part</button>
           </div>
 
           <div class="grid">

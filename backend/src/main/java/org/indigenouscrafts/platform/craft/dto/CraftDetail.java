@@ -8,6 +8,7 @@ import java.util.List;
 import org.indigenouscrafts.platform.craft.Craft;
 import org.indigenouscrafts.platform.craft.CraftDimension;
 import org.indigenouscrafts.platform.craft.CraftLocation;
+import org.indigenouscrafts.platform.craft.CraftPart;
 import org.indigenouscrafts.platform.craft.CraftTerm;
 import org.indigenouscrafts.platform.craft.CraftTerm.RegionRole;
 import org.indigenouscrafts.platform.craft.ProductionStep;
@@ -51,6 +52,7 @@ public record CraftDetail(
         List<ImageResponse> images,
         List<Place> locations,
         List<Video> videos,
+        List<Part> parts,
         Instant createdAt,
         Instant updatedAt) {
 
@@ -70,6 +72,11 @@ public record CraftDetail(
     /** A place on the map with what you can do there (#39). */
     public record Place(Long id, String name, String country, String region,
                         double latitude, double longitude, CraftLocation.Role role, String note) {
+    }
+
+    /** A part of the craft (V10); its sizes use the craft's units. */
+    public record Part(Long id, String name, String note, List<Dimension> dimensions,
+                       List<TermRef> materials, List<TermRef> colors) {
     }
 
     public record Dimension(CraftDimension.Type type, BigDecimal valueFrom, BigDecimal valueTo) {
@@ -119,6 +126,7 @@ public record CraftDetail(
                                 l.getRole(), l.getNote()))
                         .toList(),
                 craft.getVideos().stream().map(v -> new Video(v.getUrl(), v.getTitle())).toList(),
+                craft.getParts().stream().map(CraftDetail::toPart).toList(),
                 craft.getCreatedAt(),
                 craft.getUpdatedAt());
     }
@@ -127,6 +135,21 @@ public record CraftDetail(
         return craft.getTerms().stream()
                 .filter(link -> link.getTerm().getVocabulary() == vocabulary)
                 .map(CraftDetail::toRef)
+                .toList();
+    }
+
+    private static Part toPart(CraftPart p) {
+        return new Part(p.getId(), p.getName(), p.getNote(),
+                p.getDimensions().stream().map(d -> new Dimension(d.getType(), d.getValueFrom(), d.getValueTo())).toList(),
+                partTerms(p, Vocabulary.MATERIAL),
+                partTerms(p, Vocabulary.COLOR));
+    }
+
+    // A part's term has no region role, so role is always null here.
+    private static List<TermRef> partTerms(CraftPart p, Vocabulary vocabulary) {
+        return p.getTerms().stream()
+                .filter(t -> t.getVocabulary() == vocabulary)
+                .map(t -> new TermRef(t.getId(), t.getSlug(), t.getLabel(), t.getLocalName(), t.getColorHex(), null))
                 .toList();
     }
 
