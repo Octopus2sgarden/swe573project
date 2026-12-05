@@ -1,5 +1,14 @@
 package org.indigenouscrafts.platform.profile;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.util.Map;
+import java.util.UUID;
+
+import org.indigenouscrafts.platform.craft.CraftImageService;
+import org.indigenouscrafts.platform.craft.CraftImageService.StoredImage;
+import org.indigenouscrafts.platform.storage.FileStorage;
+import org.springframework.web.multipart.MultipartFile;
 import org.indigenouscrafts.platform.craft.Craft;
 import org.indigenouscrafts.platform.craft.CraftRepository;
 import org.indigenouscrafts.platform.craft.CraftService;
@@ -21,8 +30,11 @@ public class ProfileService {
     private final UserRepository userRepository;
     private final CraftRepository craftRepository;
     private final CraftService craftService;
+    private final FileStorage storage;
 
-    public ProfileService(UserRepository userRepository, CraftRepository craftRepository, CraftService craftService) {
+    public ProfileService(UserRepository userRepository, CraftRepository craftRepository, CraftService craftService,
+                          FileStorage storage) {
+        this.storage = storage;
         this.userRepository = userRepository;
         this.craftRepository = craftRepository;
         this.craftService = craftService;
@@ -51,6 +63,72 @@ public class ProfileService {
         return toResponse(user);
     }
 
+    // ---- profile photo (#63) ----------------------------------------------------
+
+    static final long MAX_AVATAR_BYTES = 2L * 1024 * 1024;   // 2 MB: shown small, no need for more
+
+    /** Replaces your photo. Same file checks as craft photos (the first bytes, not the file name). */
+    @Transactional
+    public ProfileResponse uploadAvatar(Long userId, MultipartFile file) {
+        if (file == null || file.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose a photo.");
+        }
+        if (file.getSize() > MAX_AVATAR_BYTES) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The photo is larger than 2 MB.");
+        }
+        byte[] bytes;
+        try {
+            bytes = file.getBytes();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        String type = CraftImageService.detectType(bytes);
+        if (type == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only JPEG, PNG and WebP photos are allowed.");
+        }
+        AppUser user = findById(userId);
+        String old = user.getProfilePictureKey();
+        // A new random name each time: the URL changes, so no browser shows the old photo.
+        String key = "avatars/" + userId + "/" + UUID.randomUUID() + EXTENSIONS.get(type);
+        storage.save(key, bytes);
+        user.setProfilePictureKey(key);
+        if (old != null) {
+            storage.delete(old);   // one photo per user, no files left behind
+        }
+        return toResponse(user);
+    }
+
+    @Transactional
+    public ProfileResponse removeAvatar(Long userId) {
+        AppUser user = findById(userId);
+        if (user.getProfilePictureKey() != null) {
+            storage.delete(user.getProfilePictureKey());
+            user.setProfilePictureKey(null);
+        }
+        return toResponse(user);
+    }
+
+    /** The photo file. The type comes from the extension we chose when saving it. */
+    @Transactional(readOnly = true)
+    public StoredImage loadAvatar(String username) {
+        String key = find(username).getProfilePictureKey();
+        if (key == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No profile photo.");
+        }
+        String type = EXTENSIONS.entrySet().stream()
+                .filter(e -> key.endsWith(e.getValue())).map(Map.Entry::getKey)
+                .findFirst().orElse("image/jpeg");
+        return new StoredImage(storage.read(key), type);
+    }
+
+    private static final Map<String, String> EXTENSIONS =
+            Map.of("image/jpeg", ".jpg", "image/png", ".png", "image/webp", ".webp");
+
+    private AppUser findById(Long userId) {
+        return userRepository.findById(userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found."));
+    }
+
     private AppUser find(String username) {
         return userRepository.findByUsernameIgnoreCase(username)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found."));
@@ -58,7 +136,8 @@ public class ProfileService {
 
     private ProfileResponse toResponse(AppUser u) {
         return new ProfileResponse(u.getId(), u.getUsername(), u.getDisplayName(), u.getBio(), u.getLocationText(),
-                u.getCreatedAt(), craftRepository.countByCreatedByIdAndStatus(u.getId(), Craft.Status.PUBLISHED));
+                u.getCreatedAt(), craftRepository.countByCreatedByIdAndStatus(u.getId(), Craft.Status.PUBLISHED),
+                AppUser.avatarUrl(u));
     }
 
     private static String blankToNull(String s) {
