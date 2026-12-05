@@ -19,6 +19,12 @@ window.places = {
       maxZoom: 19,
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
     }).addTo(map);
+    // Bug fix: a map created while its box is hidden or still changing size (e.g. the form is
+    // "Loading…") measures 0 px and loads only a few tiles; the rest stays as grey squares.
+    // A ResizeObserver tells Leaflet to measure again whenever the box changes size.
+    if (window.ResizeObserver) {
+      new ResizeObserver(() => map.invalidateSize()).observe(map.getContainer());
+    }
     return map;
   },
 
