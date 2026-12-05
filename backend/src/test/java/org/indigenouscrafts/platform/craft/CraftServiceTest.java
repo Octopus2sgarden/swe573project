@@ -28,6 +28,7 @@ import org.indigenouscrafts.platform.craft.dto.PageResponse;
 import org.indigenouscrafts.platform.craft.dto.CreateCraftRequest.DimensionInput;
 import org.indigenouscrafts.platform.craft.dto.CreateCraftRequest.RegionInput;
 import org.indigenouscrafts.platform.craft.dto.CreateCraftRequest.LocationInput;
+import org.indigenouscrafts.platform.craft.dto.CreateCraftRequest.PartInput;
 import org.indigenouscrafts.platform.craft.dto.MapMarker;
 import org.indigenouscrafts.platform.craft.dto.MapRow;
 import org.indigenouscrafts.platform.location.Location;
@@ -364,7 +365,7 @@ class CraftServiceTest {
                 base.categoryIds(), base.materialIds(), base.techniqueIds(), base.toolIds(), base.colorIds(),
                 base.periodIds(), base.regions(), base.tags(), null, List.of(
                         new CreateCraftRequest.VideoInput(" https://youtu.be/abc ", " Hatip ebrusu "),
-                        new CreateCraftRequest.VideoInput("https://vimeo.com/123", "")));
+                        new CreateCraftRequest.VideoInput("https://vimeo.com/123", "")), null);
 
         craftService.update(7L, withVideos, 42L);
 
@@ -405,6 +406,57 @@ class CraftServiceTest {
         assertEquals(41.0, markers.get(0).latitude());
     }
 
+    // ---- parts (V10) -----------------------------------------------------------
+
+    @Test
+    void update_savesPartsInOrder_withMaterialsColorsAndSize() {
+        Craft ebru = craftOwnedBy(7L, 42L);
+        when(craftRepository.findByIdAndStatus(7L, Craft.Status.PUBLISHED)).thenReturn(Optional.of(ebru));
+        when(termRepository.findAllById(anyIterable())).thenReturn(List.of(paperMarbling, oxGall, red));
+        List<PartInput> parts = List.of(
+                new PartInput(" Body ", " carved from one piece ",
+                        List.of(new DimensionInput(CraftDimension.Type.WIDTH, new BigDecimal("30"), null)),
+                        List.of(269L), List.of(300L)),
+                new PartInput("Strings", null, null, null, null));
+
+        craftService.update(7L, withParts(request(List.of(48L), null, null, null, Craft.LengthUnit.CM, null), parts), 42L);
+
+        assertEquals(2, ebru.getParts().size());
+        CraftPart body = ebru.getParts().get(0);
+        assertEquals("Body", body.getName());
+        assertEquals("carved from one piece", body.getNote());
+        assertEquals(1, body.getSortOrder());
+        assertEquals(List.of(oxGall, red), body.getTerms());
+        assertEquals(1, body.getDimensions().size());
+        assertEquals(2, ebru.getParts().get(1).getSortOrder());
+        assertTrue(ebru.getParts().get(1).getTerms().isEmpty());
+    }
+
+    @Test
+    void update_partWithColorAsMaterial_isRejected() {
+        Craft ebru = craftOwnedBy(7L, 42L);
+        when(craftRepository.findByIdAndStatus(7L, Craft.Status.PUBLISHED)).thenReturn(Optional.of(ebru));
+        when(termRepository.findAllById(anyIterable())).thenReturn(List.of(paperMarbling, red));
+        List<PartInput> parts = List.of(new PartInput("Body", null, null, List.of(300L), null));
+
+        InvalidCraftException ex = assertThrows(InvalidCraftException.class,
+                () -> craftService.update(7L, withParts(request(List.of(48L), null, null, null, null, null), parts), 42L));
+        assertEquals("parts", ex.getField());
+    }
+
+    @Test
+    void update_partSizeWithoutUnit_isRejected() {
+        Craft ebru = craftOwnedBy(7L, 42L);
+        when(craftRepository.findByIdAndStatus(7L, Craft.Status.PUBLISHED)).thenReturn(Optional.of(ebru));
+        when(termRepository.findAllById(anyIterable())).thenReturn(List.of(paperMarbling));
+        List<PartInput> parts = List.of(new PartInput("Neck",  null,
+                List.of(new DimensionInput(CraftDimension.Type.HEIGHT, new BigDecimal("60"), null)), null, null));
+
+        InvalidCraftException ex = assertThrows(InvalidCraftException.class,
+                () -> craftService.update(7L, withParts(request(List.of(48L), null, null, null, null, null), parts), 42L));
+        assertEquals("lengthUnit", ex.getField());
+    }
+
     // ---- helpers -------------------------------------------------------------
 
     private static CraftSearch search(String sort) {
@@ -416,7 +468,7 @@ class CraftServiceTest {
                 r.culturalRelevance(), r.history(), r.heritageRecognition(), r.distinctiveFeatures(),
                 r.transmission(), r.dyeMaking(), r.parentCraftId(), r.shape(), r.lengthUnit(), r.weightUnit(),
                 r.sizeNote(), r.dimensions(), r.steps(), r.categoryIds(), r.materialIds(), r.techniqueIds(),
-                r.toolIds(), r.colorIds(), r.periodIds(), r.regions(), r.tags(), locations, r.videos());
+                r.toolIds(), r.colorIds(), r.periodIds(), r.regions(), r.tags(), locations, r.videos(), r.parts());
     }
 
     /** A saved craft (with id) whose owner has the given user id. */
@@ -433,7 +485,7 @@ class CraftServiceTest {
                 r.culturalRelevance(), r.history(), r.heritageRecognition(), r.distinctiveFeatures(),
                 r.transmission(), r.dyeMaking(), parentId, r.shape(), r.lengthUnit(), r.weightUnit(),
                 r.sizeNote(), r.dimensions(), r.steps(), r.categoryIds(), r.materialIds(), r.techniqueIds(),
-                r.toolIds(), r.colorIds(), r.periodIds(), r.regions(), r.tags(), r.locations(), r.videos());
+                r.toolIds(), r.colorIds(), r.periodIds(), r.regions(), r.tags(), r.locations(), r.videos(), r.parts());
     }
 
     /** An Ebru craft with two steps; the rest varies per test. */
@@ -447,7 +499,15 @@ class CraftServiceTest {
                 Craft.Shape.FLAT, lengthUnit, null, null, dimensions,
                 List.of("Prepare the size from gum tragacanth.", "Sprinkle the paints."),
                 categoryIds, materialIds, null, null, null, null, regions,
-                tags, null, null);
+                tags, null, null, null);
+    }
+
+    private static CreateCraftRequest withParts(CreateCraftRequest r, List<PartInput> parts) {
+        return new CreateCraftRequest(r.name(), r.localName(), r.altNames(), r.description(),
+                r.culturalRelevance(), r.history(), r.heritageRecognition(), r.distinctiveFeatures(),
+                r.transmission(), r.dyeMaking(), r.parentCraftId(), r.shape(), r.lengthUnit(), r.weightUnit(),
+                r.sizeNote(), r.dimensions(), r.steps(), r.categoryIds(), r.materialIds(), r.techniqueIds(),
+                r.toolIds(), r.colorIds(), r.periodIds(), r.regions(), r.tags(), r.locations(), r.videos(), parts);
     }
 
     private static OntologyTerm term(Long id, Vocabulary vocabulary, String slug) {

@@ -18,6 +18,8 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.JoinTable;
 import jakarta.persistence.ManyToMany;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.CascadeType;
+import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderBy;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
@@ -134,6 +136,12 @@ public class Craft {
     @CollectionTable(name = "craft_location", joinColumns = @JoinColumn(name = "craft_id"))
     private List<CraftLocation> locations = new ArrayList<>();
 
+    // Parts (V10), e.g. body, neck and strings of a bağlama. cascade = saved with the craft;
+    // orphanRemoval = a part taken out of this list is deleted from the database.
+    @OneToMany(mappedBy = "craft", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("sortOrder ASC")
+    private List<CraftPart> parts = new ArrayList<>();
+
     // Tags are shared between crafts, so this is a real many-to-many relation.
     @ManyToMany
     @JoinTable(name = "craft_tag",
@@ -196,6 +204,12 @@ public class Craft {
         locations.addAll(newLocations);
     }
 
+    /** Replaces all parts. clear() (not a new list) so that orphanRemoval sees what was removed. */
+    public void replaceParts(List<CraftPart> newParts) {
+        parts.clear();
+        parts.addAll(newParts);
+    }
+
     public void replaceTags(List<Tag> newTags) {
         tags.clear();
         tags.addAll(newTags);
@@ -227,6 +241,7 @@ public class Craft {
     public List<CraftTerm> getTerms() { return terms; }
     public List<Tag> getTags() { return tags; }
     public List<CraftLocation> getLocations() { return locations; }
+    public List<CraftPart> getParts() { return parts; }
 
     public void setParent(Craft parent) { this.parent = parent; }
     public void setName(String name) { this.name = name; }

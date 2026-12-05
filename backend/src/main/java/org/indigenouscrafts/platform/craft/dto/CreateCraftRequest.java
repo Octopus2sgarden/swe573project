@@ -61,7 +61,21 @@ public record CreateCraftRequest(
 
         @Size(max = 20) List<@Valid LocationInput> locations,
 
-        @Size(max = 10) List<@Valid VideoInput> videos) {
+        @Size(max = 10) List<@Valid VideoInput> videos,
+
+        @Size(max = 20) List<@Valid PartInput> parts) {
+
+    /**
+     * A part of the craft (V10), e.g. "Body" of a bağlama: its own size, materials and colors.
+     * Sizes use the craft's lengthUnit / weightUnit. Term ids are checked like the craft's own.
+     */
+    public record PartInput(
+            @NotBlank @Size(max = 120) String name,
+            @Size(max = 2000) String note,
+            List<@Valid DimensionInput> dimensions,
+            List<@NotNull Long> materialIds,
+            List<@NotNull Long> colorIds) {
+    }
 
     /** One size value, e.g. WIDTH 30–50 (valueTo only for a range). */
     public record DimensionInput(
