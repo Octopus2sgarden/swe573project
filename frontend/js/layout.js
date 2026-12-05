@@ -42,8 +42,14 @@
       authLinks.innerHTML = `
         ${user.role === "ADMIN" ? '<a href="/pages/admin.html" class="nav-admin">Admin</a>' : ""}
         <a href="/pages/add-craft.html" role="button" class="nav-add">+ Add a craft</a>
+        <a class="bell" href="/pages/notifications.html" title="Notifications" aria-label="Notifications">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"
+               stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+          <span class="bell-count" id="bell-count" hidden></span>
+        </a>
         <a class="avatar" href="/pages/profile.html" title="Your profile">${escapeHtml(initials)}</a>
         <button type="button" class="link-btn" id="logout-btn">Log out</button>`;
+      showUnreadCount();
       document.getElementById("logout-btn").addEventListener("click", async () => {
         await fetch(window.APP_CONFIG.API_BASE_URL + "/auth/logout", { method: "POST" });
         window.location.href = "/";
@@ -54,6 +60,26 @@
         <a href="/pages/register.html">Register</a>`;
     }
   });
+
+  // V12: the number of unread notifications on the bell. Asked once per page load (no polling:
+  // admin decisions are rare, and a request every few seconds would load the small server for nothing).
+  // window.refreshBell() lets the notifications page clear the number after marking all as read.
+  async function showUnreadCount() {
+    const badge = document.getElementById("bell-count");
+    if (!badge) return;
+    try {
+      const res = await fetch(window.APP_CONFIG.API_BASE_URL + "/me/notifications/unread-count", {
+        headers: { Accept: "application/json" },
+      });
+      const count = res.ok ? (await res.json()).count : 0;
+      badge.textContent = count > 9 ? "9+" : String(count);
+      badge.hidden = count === 0;
+      badge.closest(".bell").setAttribute("aria-label", count ? `Notifications, ${count} unread` : "Notifications");
+    } catch {
+      badge.hidden = true;
+    }
+  }
+  window.refreshBell = showUnreadCount;
 
   // Usernames come from users, so never insert them into HTML without escaping (XSS).
   function escapeHtml(text) {

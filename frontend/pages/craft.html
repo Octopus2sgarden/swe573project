@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya:wght@500;700&family=Alegreya+Sans:ital,wght@0,400;0,600;1,400&display=swap">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="/css/style.css?v=5">
+  <link rel="stylesheet" href="/css/style.css?v=6">
   <script src="/js/config.js"></script>
   <script src="/js/api.js"></script>
   <script src="/js/crafts.js"></script>
@@ -55,8 +55,36 @@
                     x-text="comparing ? '✓ In comparison' : '+ Compare'"></button>
             <a x-show="canEdit()" :href="'/pages/add-craft.html?id=' + c.id" role="button" class="secondary outline">Edit</a>
             <button type="button" x-show="canRemove()" class="outline danger" @click="remove()" :aria-busy="removing" :disabled="removing">Remove</button>
+            <!-- #48: anyone but the author can report (a guest is sent to log in) -->
+            <button type="button" class="report-link" x-show="!canEdit()" @click="openReport()">⚑ Report</button>
           </div>
           <p class="field-error" x-show="removeError" x-text="removeError"></p>
+          <p class="field-help" x-show="reportDone" role="status">Thank you. An admin will review your report.</p>
+
+          <!-- #48: report dialog. <dialog> + showModal() gives focus trapping and Esc to close for free. -->
+          <dialog class="report-dialog" x-ref="reportDialog" @close="report.error = ''">
+            <article>
+              <header><h3>Report this craft</h3></header>
+              <form @submit.prevent="sendReport()" id="report-form">
+                <fieldset>
+                  <legend>What is wrong?</legend>
+                  <template x-for="r in reportReasons" :key="r.value">
+                    <label><input type="radio" name="reason" :value="r.value" x-model="report.reason"> <span x-text="r.label"></span></label>
+                  </template>
+                </fieldset>
+                <label>Details <span class="optional" x-text="report.reason === 'OTHER' ? '(required)' : '(optional)'"></span>
+                  <textarea x-model="report.note" rows="3" maxlength="1000"
+                            placeholder="What should the admin look at? e.g. which photo, which date"></textarea>
+                </label>
+                <small class="field-error" x-show="report.error" x-text="report.error"></small>
+              </form>
+              <footer>
+                <button type="button" class="secondary outline" @click="$refs.reportDialog.close()">Cancel</button>
+                <button type="submit" form="report-form" :aria-busy="report.busy"
+                        :disabled="report.busy || !report.reason || (report.reason === 'OTHER' && !report.note.trim())">Send report</button>
+              </footer>
+            </article>
+          </dialog>
         </header>
 
         <!-- Photos (#35): one large photo, thumbnails to switch -->
@@ -284,6 +312,17 @@
         tab: window.location.hash === "#stories" ? "stories" : "comments",
         stories: [], newStory: { title: "", body: "" }, editingStory: null, storyError: "",
         removeError: "",
+        // #48: reporting. The labels match Report.Reason in the backend.
+        reportReasons: [
+          { value: "INACCURATE", label: "Wrong or misleading information" },
+          { value: "CULTURAL", label: "Culturally disrespectful or sacred knowledge" },
+          { value: "INAPPROPRIATE", label: "Offensive or inappropriate" },
+          { value: "COPYRIGHT", label: "Copied text or photos without permission" },
+          { value: "SPAM", label: "Spam or advertising" },
+          { value: "OTHER", label: "Other" },
+        ],
+        report: { reason: "", note: "", busy: false, error: "" },
+        reportDone: false,
         active: 0,   // which photo is shown large
         async load() {
           const id = new URLSearchParams(window.location.search).get("id");
@@ -340,6 +379,20 @@
           if (!confirm("Delete this comment?")) return;
           const r = await api.del(`/comments/${cm.id}`);
           if (r.status === 204) this.comments = this.comments.filter((x) => x.id !== cm.id);
+        },
+        openReport() {
+          if (!this.user) { window.location.href = "/pages/login.html"; return; }
+          this.report = { reason: "", note: "", busy: false, error: "" };
+          this.$refs.reportDialog.showModal();
+        },
+        async sendReport() {
+          this.report.busy = true;
+          this.report.error = "";
+          const r = await api.post(`/crafts/${this.c.id}/reports`, { reason: this.report.reason, note: this.report.note });
+          this.report.busy = false;
+          if (r.status === 201) { this.$refs.reportDialog.close(); this.reportDone = true; }
+          else if (r.status === 401) window.location.href = "/pages/login.html";
+          else this.report.error = (r.body && r.body.detail) || "The report could not be sent. Try again.";
         },
         openTab(name) {
           this.tab = name;
