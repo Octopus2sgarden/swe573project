@@ -8,23 +8,35 @@
 # - Caddy gets a free HTTPS certificate for DOMAIN automatically (Let's Encrypt).
 # - The login cookie is marked Secure (sent only over HTTPS).
 # - Containers restart by themselves after a crash or a server reboot.
+# - Logs are capped (#64): at most 3 files of 10 MB per container, so they never fill the disk.
+#   Read them with: docker compose logs -f backend   (or: ... | grep -E "ERROR|WARN")
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
 
 services:
   db:
+    logging: *logging
     ports: !reset []
     restart: unless-stopped
 
   backend:
+    logging: *logging
     ports: !reset []
     environment:
       COOKIE_SECURE: "true"
     restart: unless-stopped
 
   frontend:
+    logging: *logging
     ports: !reset []
     restart: unless-stopped
 
   caddy:
+    logging: *logging
     image: caddy:2
     ports:
       - "80:80"

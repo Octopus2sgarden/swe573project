@@ -34,6 +34,9 @@ class LoginServiceTest {
     @Mock
     private TokenService tokenService;
 
+    @Mock
+    private org.indigenouscrafts.platform.activity.ActivityLogService activityLog;   // #64
+
     @InjectMocks
     private LoginService loginService;
 

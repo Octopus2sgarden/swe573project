@@ -1,5 +1,7 @@
 package org.indigenouscrafts.platform.craft;
 
+import org.indigenouscrafts.platform.activity.ActivityLog;
+import org.indigenouscrafts.platform.activity.ActivityLogService;
 import java.time.Duration;
 
 import org.indigenouscrafts.platform.craft.CraftImageService.StoredImage;
@@ -24,9 +26,11 @@ import org.springframework.web.multipart.MultipartFile;
 public class ImageController {
 
     private final CraftImageService imageService;
+    private final ActivityLogService activityLog;   // #64
 
-    public ImageController(CraftImageService imageService) {
+    public ImageController(CraftImageService imageService, ActivityLogService activityLog) {
         this.imageService = imageService;
+        this.activityLog = activityLog;
     }
 
     // multipart/form-data: the browser sends the file in a FormData with "file", "caption", "credit".
@@ -37,7 +41,9 @@ public class ImageController {
                                 @RequestParam(required = false) String caption,
                                 @RequestParam(required = false) String credit,
                                 @AuthenticationPrincipal Jwt jwt) {
-        return imageService.upload(craftId, file, caption, credit, Long.valueOf(jwt.getSubject()));
+        ImageResponse image = imageService.upload(craftId, file, caption, credit, Long.valueOf(jwt.getSubject()));
+        activityLog.log(Long.valueOf(jwt.getSubject()), ActivityLog.Action.PHOTO_ADDED, "CRAFT", craftId);
+        return image;
     }
 
     // Public (SecurityConfig). A photo never changes (new photo = new id), so browsers may cache it for 30 days.

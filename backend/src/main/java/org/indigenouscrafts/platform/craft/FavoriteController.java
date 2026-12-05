@@ -1,5 +1,7 @@
 package org.indigenouscrafts.platform.craft;
 
+import org.indigenouscrafts.platform.activity.ActivityLog;
+import org.indigenouscrafts.platform.activity.ActivityLogService;
 import org.indigenouscrafts.platform.craft.dto.CraftSummary;
 import org.indigenouscrafts.platform.craft.dto.PageResponse;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -16,9 +18,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class FavoriteController {
 
     private final FavoriteService favoriteService;
+    private final ActivityLogService activityLog;   // #64
 
-    public FavoriteController(FavoriteService favoriteService) {
+    public FavoriteController(FavoriteService favoriteService, ActivityLogService activityLog) {
         this.favoriteService = favoriteService;
+        this.activityLog = activityLog;
     }
 
     // Open to guests (they see the count). jwt is null when nobody is logged in.
@@ -29,7 +33,9 @@ public class FavoriteController {
 
     @PutMapping("/api/crafts/{id}/favorite")
     public FavoriteService.Status add(@PathVariable Long id, @AuthenticationPrincipal Jwt jwt) {
-        return favoriteService.add(id, Long.valueOf(jwt.getSubject()));
+        FavoriteService.Status status = favoriteService.add(id, Long.valueOf(jwt.getSubject()));
+        activityLog.log(Long.valueOf(jwt.getSubject()), ActivityLog.Action.FAVORITE_ADDED, "CRAFT", id);
+        return status;
     }
 
     @DeleteMapping("/api/crafts/{id}/favorite")

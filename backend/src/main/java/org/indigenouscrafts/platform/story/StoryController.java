@@ -1,5 +1,7 @@
 package org.indigenouscrafts.platform.story;
 
+import org.indigenouscrafts.platform.activity.ActivityLog;
+import org.indigenouscrafts.platform.activity.ActivityLogService;
 import java.util.List;
 
 import org.indigenouscrafts.platform.security.CurrentUserConverter;
@@ -24,9 +26,11 @@ public class StoryController {
     }
 
     private final StoryService storyService;
+    private final ActivityLogService activityLog;   // #64
 
-    public StoryController(StoryService storyService) {
+    public StoryController(StoryService storyService, ActivityLogService activityLog) {
         this.storyService = storyService;
+        this.activityLog = activityLog;
     }
 
     @GetMapping("/api/crafts/{id}/stories")
@@ -37,7 +41,9 @@ public class StoryController {
     @PostMapping("/api/crafts/{id}/stories")
     @ResponseStatus(HttpStatus.CREATED)
     public StoryResponse add(@PathVariable Long id, @RequestBody StoryRequest request, @AuthenticationPrincipal Jwt jwt) {
-        return storyService.add(id, Long.valueOf(jwt.getSubject()), request.title(), request.body());
+        StoryResponse added = storyService.add(id, Long.valueOf(jwt.getSubject()), request.title(), request.body());
+        activityLog.log(Long.valueOf(jwt.getSubject()), ActivityLog.Action.STORY_ADDED, "CRAFT", id);
+        return added;
     }
 
     @PutMapping("/api/stories/{id}")

@@ -1,5 +1,7 @@
 package org.indigenouscrafts.platform.comment;
 
+import org.indigenouscrafts.platform.activity.ActivityLog;
+import org.indigenouscrafts.platform.activity.ActivityLogService;
 import java.util.List;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -28,9 +30,11 @@ public class CommentController {
     }
 
     private final CommentService commentService;
+    private final ActivityLogService activityLog;   // #64
 
-    public CommentController(CommentService commentService) {
+    public CommentController(CommentService commentService, ActivityLogService activityLog) {
         this.commentService = commentService;
+        this.activityLog = activityLog;
     }
 
     @GetMapping("/api/crafts/{id}/comments")
@@ -54,7 +58,9 @@ public class CommentController {
     @PostMapping("/api/crafts/{id}/comments")
     @ResponseStatus(HttpStatus.CREATED)
     public CommentResponse add(@PathVariable Long id, @RequestBody NewComment request, @AuthenticationPrincipal Jwt jwt) {
-        return commentService.add(id, Long.valueOf(jwt.getSubject()), request.body());
+        CommentResponse added = commentService.add(id, Long.valueOf(jwt.getSubject()), request.body());
+        activityLog.log(Long.valueOf(jwt.getSubject()), ActivityLog.Action.COMMENT_ADDED, "CRAFT", id);
+        return added;
     }
 
     @DeleteMapping("/api/comments/{id}")

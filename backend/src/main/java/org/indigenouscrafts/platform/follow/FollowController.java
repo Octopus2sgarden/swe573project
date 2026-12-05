@@ -1,5 +1,7 @@
 package org.indigenouscrafts.platform.follow;
 
+import org.indigenouscrafts.platform.activity.ActivityLog;
+import org.indigenouscrafts.platform.activity.ActivityLogService;
 import org.indigenouscrafts.platform.craft.dto.CraftSummary;
 import org.indigenouscrafts.platform.craft.dto.PageResponse;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -16,9 +18,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class FollowController {
 
     private final FollowService followService;
+    private final ActivityLogService activityLog;   // #64
 
-    public FollowController(FollowService followService) {
+    public FollowController(FollowService followService, ActivityLogService activityLog) {
         this.followService = followService;
+        this.activityLog = activityLog;
     }
 
     // Open to guests (SecurityConfig); jwt is null when nobody is logged in.
@@ -29,7 +33,9 @@ public class FollowController {
 
     @PutMapping("/api/users/{username}/follow")
     public FollowService.Status follow(@PathVariable String username, @AuthenticationPrincipal Jwt jwt) {
-        return followService.follow(username, Long.valueOf(jwt.getSubject()));
+        FollowService.Status status = followService.follow(username, Long.valueOf(jwt.getSubject()));
+        activityLog.log(Long.valueOf(jwt.getSubject()), ActivityLog.Action.USER_FOLLOWED, "USER", null);
+        return status;
     }
 
     @DeleteMapping("/api/users/{username}/follow")

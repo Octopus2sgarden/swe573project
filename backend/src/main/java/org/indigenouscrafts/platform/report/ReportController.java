@@ -1,5 +1,7 @@
 package org.indigenouscrafts.platform.report;
 
+import org.indigenouscrafts.platform.activity.ActivityLog;
+import org.indigenouscrafts.platform.activity.ActivityLogService;
 import java.util.Map;
 
 import org.indigenouscrafts.platform.craft.dto.PageResponse;
@@ -25,15 +27,18 @@ import org.springframework.web.bind.annotation.RestController;
 public class ReportController {
 
     private final ReportService reportService;
+    private final ActivityLogService activityLog;   // #64
 
-    public ReportController(ReportService reportService) {
+    public ReportController(ReportService reportService, ActivityLogService activityLog) {
         this.reportService = reportService;
+        this.activityLog = activityLog;
     }
 
     @PostMapping("/api/crafts/{id}/reports")
     @ResponseStatus(HttpStatus.CREATED)
     public void report(@PathVariable Long id, @RequestBody ReportRequest request, @AuthenticationPrincipal Jwt jwt) {
         reportService.report(id, Long.valueOf(jwt.getSubject()), request.reason(), request.note());
+        activityLog.log(Long.valueOf(jwt.getSubject()), ActivityLog.Action.REPORT_SENT, "CRAFT", id);
     }
 
     @GetMapping("/api/admin/reports")

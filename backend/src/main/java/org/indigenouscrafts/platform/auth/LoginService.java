@@ -1,5 +1,7 @@
 package org.indigenouscrafts.platform.auth;
 
+import org.indigenouscrafts.platform.activity.ActivityLog;
+import org.indigenouscrafts.platform.activity.ActivityLogService;
 import org.indigenouscrafts.platform.auth.dto.LoginRequest;
 import org.indigenouscrafts.platform.auth.dto.TokenResponse;
 import org.indigenouscrafts.platform.security.TokenService;
@@ -18,21 +20,29 @@ public class LoginService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final TokenService tokenService;
+    private final ActivityLogService activityLog;   // #64
 
     public LoginService(UserRepository userRepository, PasswordEncoder passwordEncoder,
-                        TokenService tokenService) {
+                        TokenService tokenService, ActivityLogService activityLog) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.tokenService = tokenService;
+        this.activityLog = activityLog;
     }
 
     @Transactional(readOnly = true)
     public TokenResponse login(LoginRequest request) {
-        AppUser user = userRepository.findByEmailIgnoreCase(request.email())
-                .orElseThrow(InvalidCredentialsException::new);
+        AppUser user = userRepository.findByEmailIgnoreCase(request.email()).orElse(null);
+        // #64: failed logins are logged too (user null = unknown e-mail). Many failures for one
+        // account in a short time would show someone guessing its password.
+        if (user == null) {
+            activityLog.log(null, ActivityLog.Action.LOGIN_FAILED, null, null);
+            throw new InvalidCredentialsException();
+        }
 
         if (user.getPasswordHash() == null
                 || !passwordEncoder.matches(request.password(), user.getPasswordHash())) {
+            activityLog.log(user.getId(), ActivityLog.Action.LOGIN_FAILED, "USER", user.getId());
             throw new InvalidCredentialsException();
         }
 
@@ -42,6 +52,7 @@ public class LoginService {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "This account is suspended.");
         }
 
+        activityLog.log(user.getId(), ActivityLog.Action.LOGIN, "USER", user.getId());
         String token = tokenService.createToken(user);
         return TokenResponse.bearer(token, tokenService.ttlSeconds());
     }
