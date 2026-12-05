@@ -7,6 +7,18 @@ This repository is developed for the SWE 573 course at Boğaziçi University by 
 - 📖 [Wiki](https://github.com/Octopus2sgarden/swe573project/wiki): requirements, user stories, use cases, technology stack, roadmap
 - ✅ [Issues](https://github.com/Octopus2sgarden/swe573project/issues) and [Project Board](https://github.com/users/Octopus2sgarden/projects/3)
 
+## Quick Start for Reviewers
+
+| What | Where |
+|---|---|
+| Live demo | https://13-63-28-61.sslip.io (the server is started on request – please tell me before testing) |
+| API documentation | https://13-63-28-61.sslip.io/api/swagger-ui.html |
+| Test user | `theresa_b74@example.com` / `DemoPass123` (all demo users have this password) |
+| Test admin | `admin.test@example.com` / `AdminTest123` |
+| Run it yourself | `cp .env.example .env`, set `JWT_SECRET`, `docker compose up --build`, open http://localhost:8000 ([details](#running-locally)) |
+| Deployment, logs, backups | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) |
+| Reports | [reports/](reports/) |
+
 ## Technology Stack
 
 | Part | Technology |
@@ -88,6 +100,9 @@ sed -i.bak "s|^JWT_SECRET=.*|JWT_SECRET=$(openssl rand -base64 32)|" .env && rm 
 docker compose up --build
 ```
 
+**Windows:** use Docker Desktop with WSL 2 and run the commands in a WSL (Ubuntu) terminal or Git Bash. If `openssl` or `sed` is not available,
+generate the secret in PowerShell with `[Convert]::ToBase64String((1..32 | % {Get-Random -Max 256}))` and paste it after `JWT_SECRET=` in `.env` by hand.
+
 The first build downloads dependencies and takes a few minutes. Flyway creates the tables and the ontology terms on the first start. Then open:
 
 | What | URL |
@@ -105,7 +120,7 @@ Useful commands:
 ```bash
 docker compose down        # stop everything
 docker compose down -v     # stop and delete the database data
-docker compose logs -f backend
+docker compose logs -f backend   # backend log; each line shows the request id, e.g. ERROR [3f9a1c2e]
 ```
 
 ### Demo data (optional)
@@ -128,6 +143,8 @@ docker compose exec db psql -U crafts -d crafts -c "UPDATE app_user SET role='AD
 Log out and in again (the role is checked on every request, the page menu updates after login).
 
 ## Deploying to a Server
+
+The full guide (AWS setup, updates, logs, backup and restore, troubleshooting) is [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). Short version:
 
 The demo runs on an AWS EC2 instance (Ubuntu 24.04, t3.small) at https://13-63-28-61.sslip.io. Any Linux server with a public IP works the same way.
 
@@ -178,3 +195,20 @@ mvn test                   # runs the tests
 ## Database Migrations
 
 The schema is managed by Flyway. Add a new file to `backend/src/main/resources/db/migration` named `V<number>__<description>.sql` (for example `V2__create_users.sql`). It runs automatically when the backend starts. Never edit a migration that has already been applied; add a new one instead.
+
+| Version | Creates |
+|---|---|
+| V1 | PostGIS extension |
+| V2 | users (`app_user`), email verification tokens |
+| V3 | crafts and the ontology (terms, term links, steps, dimensions) |
+| V4 | seed ontology terms (categories, materials, techniques, colors, regions …) |
+| V5 | `created_by` on ontology terms (users add terms) |
+| V6 | media: craft photos, video links and sources |
+| V7 | locations (PostGIS points) and craft–location links with a role |
+| V8 | search: `unaccent` extension ("cini" finds "çini") |
+| V9 | community: comments and favorites |
+| V10 | craft parts with size, materials and colors |
+| V11 | craft stories |
+| V12 | reports and notifications |
+| V13 | following users |
+| V14 | activity log |
