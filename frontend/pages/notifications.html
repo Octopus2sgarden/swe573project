@@ -47,7 +47,8 @@
       return {
         state: "loading",
         items: [],
-        titles: { CRAFT_REMOVED: "Craft removed", ACCOUNT_SUSPENDED: "Account suspended", REPORT_REVIEWED: "Report reviewed" },
+        titles: { CRAFT_REMOVED: "Craft removed", ACCOUNT_SUSPENDED: "Account suspended", REPORT_REVIEWED: "Report reviewed",
+                  NEW_CRAFT: "New craft" },   // #59: someone you follow added a craft
         async init() {
           const user = await window.currentUser;
           if (!user) { window.location.href = "/pages/login.html"; return; }

@@ -1,5 +1,6 @@
 package org.indigenouscrafts.platform.craft;
 
+import org.indigenouscrafts.platform.follow.FollowService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.ExampleObject;
@@ -36,8 +37,10 @@ import jakarta.validation.Valid;
 public class CraftController {
 
     private final CraftService craftService;
+    private final FollowService followService;
 
-    public CraftController(CraftService craftService) {
+    public CraftController(CraftService craftService, FollowService followService) {
+        this.followService = followService;
         this.craftService = craftService;
     }
 
@@ -74,6 +77,7 @@ public class CraftController {
     public ResponseEntity<Map<String, Long>> create(@Valid @RequestBody CreateCraftRequest request,
                                                     @AuthenticationPrincipal Jwt jwt) {
         Long id = craftService.create(request, Long.valueOf(jwt.getSubject()));
+        followService.tellFollowersAboutNewCraft(id);   // #59: the author's followers get a notification
         return ResponseEntity.created(URI.create("/api/crafts/" + id)).body(Map.of("id", id));
     }
 
