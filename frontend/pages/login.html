@@ -52,6 +52,8 @@
           this.loading = false;
 
           if (res.ok) {
+            // A new session starts with an empty comparison (0/3), not the crafts picked last time.
+            try { localStorage.removeItem("compare"); } catch { /* private mode */ }
             // The backend put the JWT in an HttpOnly cookie; the browser sends it automatically.
             window.location.href = "/";
           } else if (res.status === 401) {

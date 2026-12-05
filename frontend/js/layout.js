@@ -52,6 +52,8 @@
       showUnreadCount();
       document.getElementById("logout-btn").addEventListener("click", async () => {
         await fetch(window.APP_CONFIG.API_BASE_URL + "/auth/logout", { method: "POST" });
+        // The comparison list belongs to this session: the next person (or the next login) starts empty.
+        try { localStorage.removeItem("compare"); } catch { /* private mode */ }
         window.location.href = "/";
       });
     } else {
