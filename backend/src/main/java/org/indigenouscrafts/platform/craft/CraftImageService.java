@@ -112,7 +112,7 @@ public class CraftImageService {
     }
 
     /** JPEG, PNG and WebP files start with known bytes ("magic numbers"). Anything else: null. */
-    static String detectType(byte[] b) {
+    public static String detectType(byte[] b) {
         if (b.length >= 3 && (b[0] & 0xFF) == 0xFF && (b[1] & 0xFF) == 0xD8 && (b[2] & 0xFF) == 0xFF) {
             return "image/jpeg";
         }

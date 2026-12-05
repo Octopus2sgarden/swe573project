@@ -47,7 +47,7 @@
                stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
           <span class="bell-count" id="bell-count" hidden></span>
         </a>
-        <a class="avatar" href="/pages/profile.html" title="Your profile">${escapeHtml(initials)}</a>
+        <a class="avatar" id="nav-avatar" href="/pages/profile.html" title="Your profile">${avatarHtml(user.avatarUrl, initials)}</a>
         <button type="button" class="link-btn" id="logout-btn">Log out</button>`;
       showUnreadCount();
       document.getElementById("logout-btn").addEventListener("click", async () => {
@@ -80,6 +80,20 @@
     }
   }
   window.refreshBell = showUnreadCount;
+
+  // #63: the profile photo in the header, or the initials. The URL is made by the server
+  // (/api/users/<name>/avatar?v=…); escaped anyway, as everything that goes into innerHTML.
+  function avatarHtml(url, initials) {
+    // escapeHtml does not escape quotes, so they are replaced too: the URL sits inside src="…".
+    return url ? `<img src="${escapeHtml(url).replace(/"/g, "&quot;")}" alt="">` : escapeHtml(initials);
+  }
+  // The profile page calls this after a new photo, so the header changes without a reload.
+  window.refreshAvatar = (url) => {
+    const link = document.getElementById("nav-avatar");
+    window.currentUser.then((user) => {
+      if (link && user) link.innerHTML = avatarHtml(url, user.username.slice(0, 2).toUpperCase());
+    });
+  };
 
   // Usernames come from users, so never insert them into HTML without escaping (XSS).
   function escapeHtml(text) {

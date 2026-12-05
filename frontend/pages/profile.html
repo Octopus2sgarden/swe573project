@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya:wght@500;700&family=Alegreya+Sans:ital,wght@0,400;0,600;1,400&display=swap">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css">
-  <link rel="stylesheet" href="/css/style.css?v=6">
+  <link rel="stylesheet" href="/css/style.css?v=7">
   <script src="/js/config.js"></script>
   <script src="/js/api.js"></script>
   <script src="/js/crafts.js"></script>
@@ -28,7 +28,21 @@
     <template x-if="state === 'done'">
       <div>
         <header class="profile-head">
-          <span class="avatar big" x-text="p.username.slice(0, 2).toUpperCase()" aria-hidden="true"></span>
+          <!-- #63: the photo, or the initials when there is none. On your own profile you can change it. -->
+          <div class="avatar-col">
+            <img class="avatar big" x-show="p.avatarUrl" :src="p.avatarUrl" :alt="'Profile photo of ' + p.username">
+            <span class="avatar big" x-show="!p.avatarUrl" x-text="p.username.slice(0, 2).toUpperCase()" aria-hidden="true"></span>
+            <template x-if="own">
+              <div class="avatar-actions">
+                <label class="link-btn" :aria-busy="photoBusy">
+                  <span x-text="p.avatarUrl ? 'Change photo' : 'Add photo'"></span>
+                  <input type="file" accept="image/jpeg,image/png,image/webp" hidden @change="uploadPhoto($event)">
+                </label>
+                <button type="button" class="link-btn" x-show="p.avatarUrl" @click="removePhoto()">Remove</button>
+              </div>
+            </template>
+            <small class="field-error" x-show="photoError" x-text="photoError"></small>
+          </div>
           <div>
             <h1 x-text="p.displayName || p.username"></h1>
             <p class="byline">
@@ -93,6 +107,7 @@
         state: "loading", p: null, own: false, tab: "crafts",
         items: [], page: 0, totalPages: 0, listLoading: false,
         editing: false, saving: false, error: "", form: {},
+        photoBusy: false, photoError: "",   // #63
 
         async init() {
           const me = await window.currentUser;
@@ -121,6 +136,27 @@
           this.listLoading = false;
           if (!r.ok) { this.items = []; return; }
           Object.assign(this, { items: r.body.items, page: r.body.page, totalPages: r.body.totalPages });
+        },
+
+        // #63: upload right after choosing; the server checks the type and the size (2 MB).
+        async uploadPhoto(event) {
+          const file = event.target.files[0];
+          event.target.value = "";   // choosing the same file again fires change again
+          if (!file) return;
+          if (file.size > 2 * 1024 * 1024) { this.photoError = "The photo is larger than 2 MB."; return; }
+          this.photoBusy = true;
+          this.photoError = "";
+          const data = new FormData();
+          data.append("file", file);
+          const r = await api.upload("/me/avatar", data);
+          this.photoBusy = false;
+          if (r.ok) { this.p = r.body; window.refreshAvatar(r.body.avatarUrl); }
+          else this.photoError = (r.body && r.body.detail) || "The photo could not be uploaded.";
+        },
+        async removePhoto() {
+          if (!confirm("Remove your profile photo?")) return;
+          const r = await api.del("/me/avatar");
+          if (r.ok) { this.p = r.body; window.refreshAvatar(null); }
         },
 
         startEdit() {

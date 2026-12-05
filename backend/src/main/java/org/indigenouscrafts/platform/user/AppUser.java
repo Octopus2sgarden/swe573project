@@ -116,6 +116,20 @@ public class AppUser {
     public String getDisplayName() { return displayName; }
     public String getBio() { return bio; }
     public String getProfilePictureKey() { return profilePictureKey; }
+
+    /**
+     * The address of the profile photo (#63), or null if there is none. The file name is in the
+     * URL (?v=…), so a new photo gets a new URL: browsers may cache a photo for long without
+     * ever showing an old one.
+     */
+    public static String avatarUrl(AppUser user) {
+        String key = user.profilePictureKey;
+        if (key == null) {
+            return null;
+        }
+        String file = key.substring(key.lastIndexOf('/') + 1);
+        return "/api/users/" + user.username + "/avatar?v=" + file.substring(0, file.indexOf('.'));
+    }
     public String getLocationText() { return locationText; }
     public boolean isEmailNotifications() { return emailNotifications; }
     public Instant getCreatedAt() { return createdAt; }
