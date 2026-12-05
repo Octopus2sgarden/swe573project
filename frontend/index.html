@@ -47,6 +47,28 @@
     <!-- Featured crafts: 6 crafts WITH a photo, picked at random on every visit, so the home page
          always looks good and every craft gets its turn. The newest crafts are on the crafts page
          ("Newest first"). size=50 covers all crafts for now; the API allows at most 50 per page. -->
+    <!-- #59: newest crafts of the people you follow. Hidden for guests and when the list is empty,
+         so a new user sees no empty box. -->
+    <section x-data="{ items: [] }" x-show="items.length"
+             x-init="window.currentUser.then(u => u && api.get('/me/feed?size=6').then(r => { if (r.ok) items = r.body.items; }))">
+      <div class="section-head">
+        <h2>From people you follow</h2>
+      </div>
+      <div class="craft-grid">
+        <template x-for="c in items" :key="c.id">
+          <a class="craft-card" :href="'/pages/craft.html?id=' + c.id">
+            <img class="card-cover" x-show="c.coverImageUrl" :src="c.coverImageUrl" alt="" loading="lazy">
+            <div class="card-cover no-photo" x-show="!c.coverImageUrl" aria-hidden="true"></div>
+            <span class="category" x-text="c.categories.join(', ')"></span>
+            <h3 x-text="c.name"></h3>
+            <span class="local-name" x-show="c.localName && c.localName !== c.name" x-text="c.localName"></span>
+            <p x-text="c.excerpt"></p>
+            <span class="byline" x-text="'Added by ' + c.author"></span>
+          </a>
+        </template>
+      </div>
+    </section>
+
     <section x-data="{ state: 'loading', items: [] }"
              x-init="api.get('/crafts?size=50')
                .then(r => { items = r.ok ? crafts.pickRandom(r.body.items.filter(c => c.coverImageUrl), 6) : [];

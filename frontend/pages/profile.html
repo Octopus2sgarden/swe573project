@@ -52,6 +52,14 @@
             </p>
             <p class="profile-bio" x-show="p.bio" x-text="p.bio"></p>
             <p class="field-help" x-show="!p.bio && own">Add a few words about yourself: the crafts you know, where you learned them.</p>
+            <!-- #59: followers / following, and Follow on other people's profiles -->
+            <p class="follow-counts">
+              <strong x-text="follow.followers"></strong> <span x-text="follow.followers === 1 ? 'follower' : 'followers'"></span>
+              · <strong x-text="follow.following"></strong> following
+            </p>
+            <button type="button" class="small-btn" x-show="!own" :class="{ 'secondary outline': follow.followedByMe }"
+                    :aria-pressed="follow.followedByMe" :disabled="follow.busy" @click="toggleFollow()"
+                    x-text="follow.followedByMe ? '✓ Following' : '+ Follow'"></button>
             <button type="button" class="secondary outline small-btn" x-show="own && !editing" @click="startEdit()">Edit profile</button>
           </div>
         </header>
@@ -108,6 +116,7 @@
         items: [], page: 0, totalPages: 0, listLoading: false,
         editing: false, saving: false, error: "", form: {},
         photoBusy: false, photoError: "",   // #63
+        follow: { followers: 0, following: 0, followedByMe: false, busy: false },   // #59
 
         async init() {
           const me = await window.currentUser;
@@ -122,6 +131,7 @@
           this.own = !!me && me.id === this.p.id;
           document.title = `${this.p.displayName || this.p.username} · Indigenous Crafts Platform`;
           this.state = "done";
+          this.loadFollow();   // #59, not awaited: the crafts list does not wait for it
           await this.loadList(0);
         },
 
@@ -157,6 +167,19 @@
           if (!confirm("Remove your profile photo?")) return;
           const r = await api.del("/me/avatar");
           if (r.ok) { this.p = r.body; window.refreshAvatar(null); }
+        },
+
+        async loadFollow() {
+          const r = await api.get(`/users/${encodeURIComponent(this.p.username)}/follow`);
+          if (r.ok) Object.assign(this.follow, r.body);
+        },
+        async toggleFollow() {
+          if (!(await window.currentUser)) { window.location.href = "/pages/login.html"; return; }
+          this.follow.busy = true;
+          const path = `/users/${encodeURIComponent(this.p.username)}/follow`;
+          const r = this.follow.followedByMe ? await api.del(path) : await api.put(path);
+          if (r.ok) Object.assign(this.follow, r.body);
+          this.follow.busy = false;
         },
 
         startEdit() {

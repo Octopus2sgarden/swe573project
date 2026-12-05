@@ -33,7 +33,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/crafts", "/api/crafts/*",
                                 "/api/categories", "/api/materials", "/api/techniques", "/api/tools",
                                 "/api/colors", "/api/regions", "/api/periods", "/api/images/*",
-                                "/api/crafts/*/favorite", "/api/crafts/*/comments", "/api/crafts/*/stories", "/api/users/*", "/api/users/*/crafts", "/api/users/*/avatar").permitAll()
+                                "/api/crafts/*/favorite", "/api/crafts/*/comments", "/api/crafts/*/stories", "/api/users/*", "/api/users/*/crafts", "/api/users/*/avatar", "/api/users/*/follow").permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth2 -> oauth2.jwt(jwt -> jwt
