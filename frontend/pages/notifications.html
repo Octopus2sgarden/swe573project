@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Notifications · Indigenous Crafts Platform</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya:wght@500;700&family=Alegreya+Sans:ital,wght@0,400;0,600;1,400&display=swap">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css">
+  <link rel="stylesheet" href="/css/style.css?v=6">
+  <script src="/js/config.js"></script>
+  <script src="/js/api.js"></script>
+  <script src="/js/crafts.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3/dist/cdn.min.js"></script>
+</head>
+<body>
+  <header id="site-header"></header>
+
+  <!-- Notifications (V12): what admins decided about your crafts and your reports.
+       Opening the page marks everything as read; the new ones stay highlighted until you leave. -->
+  <main class="container notif-page" x-data="notificationsPage()">
+    <h1>Notifications</h1>
+    <p x-show="state === 'loading'" aria-busy="true">Loading…</p>
+    <p x-show="state === 'error'" class="field-error">The notifications could not be loaded. Try again later.</p>
+    <article x-show="state === 'done' && !items.length" class="empty">
+      <p>No notifications yet. When an admin reviews one of your reports or crafts, you will see it here.</p>
+    </article>
+    <ul class="notification-list" x-show="items.length">
+      <template x-for="n in items" :key="n.id">
+        <li :class="{ unread: !n.read, warning: n.type !== 'REPORT_REVIEWED' }">
+          <div class="comment-meta">
+            <strong x-text="titles[n.type]"></strong>
+            <span x-text="crafts.date(n.createdAt)"></span>
+            <span class="badge" x-show="!n.read">New</span>
+          </div>
+          <p x-text="n.message"></p>
+          <a x-show="n.craftId" :href="'/pages/craft.html?id=' + n.craftId">View the craft</a>
+        </li>
+      </template>
+    </ul>
+  </main>
+
+  <footer id="site-footer"></footer>
+  <script src="/js/layout.js"></script>
+  <script>
+    function notificationsPage() {
+      return {
+        state: "loading",
+        items: [],
+        titles: { CRAFT_REMOVED: "Craft removed", ACCOUNT_SUSPENDED: "Account suspended", REPORT_REVIEWED: "Report reviewed" },
+        async init() {
+          const user = await window.currentUser;
+          if (!user) { window.location.href = "/pages/login.html"; return; }
+          const r = await api.get("/me/notifications");
+          if (!r.ok) { this.state = "error"; return; }
+          this.items = r.body.items;
+          this.state = "done";
+          // Mark as read on the server, then clear the bell. The list keeps the "New" marks for now.
+          if (r.body.unread) {
+            await api.post("/me/notifications/read");
+            window.refreshBell();
+          }
+        },
+      };
+    }
+  </script>
+</body>
+</html>

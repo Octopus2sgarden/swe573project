@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya:wght@500;700&family=Alegreya+Sans:ital,wght@0,400;0,600;1,400&display=swap">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css">
-  <link rel="stylesheet" href="/css/style.css?v=5">
+  <link rel="stylesheet" href="/css/style.css?v=6">
   <script src="/js/config.js"></script>
   <script src="/js/api.js"></script>
   <script src="/js/crafts.js"></script>
@@ -40,6 +40,8 @@
 
         <div class="profile-tabs">
           <button type="button" :aria-pressed="tab === 'users'" @click="show('users')">Users</button>
+          <button type="button" :aria-pressed="tab === 'reports'" @click="show('reports')">
+            Reports<span class="tab-count" x-show="openReports > 0" x-text="openReports"></span></button>
           <button type="button" :aria-pressed="tab === 'crafts'" @click="show('crafts')">Removed crafts</button>
           <button type="button" :aria-pressed="tab === 'comments'" @click="show('comments')">Comments</button>
         </div>
@@ -82,6 +84,52 @@
             <button class="secondary outline" :disabled="users.page === 0" @click="loadUsers(users.page - 1)">Previous</button>
             <span x-text="'Page ' + (users.page + 1) + ' of ' + users.totalPages"></span>
             <button class="secondary outline" :disabled="users.page + 1 >= users.totalPages" @click="loadUsers(users.page + 1)">Next</button>
+          </nav>
+        </section>
+
+        <!-- Reports (#48): open ones first come, first served; each decision closes the report
+             and notifies the people involved (V12). -->
+        <section x-show="tab === 'reports'">
+          <div class="profile-tabs">
+            <button type="button" :aria-pressed="reportStatus === 'OPEN'" @click="loadReports('OPEN')">Open</button>
+            <button type="button" :aria-pressed="reportStatus === 'CLOSED'" @click="loadReports('CLOSED')">Reviewed</button>
+          </div>
+          <p class="empty" x-show="!reports.items.length"
+             x-text="reportStatus === 'OPEN' ? 'No open reports. 🎉' : 'No reviewed reports yet.'"></p>
+          <template x-for="rp in reports.items" :key="rp.id">
+            <article class="report-card" :class="{ closed: rp.status === 'CLOSED' }">
+              <h3><a :href="'/pages/craft.html?id=' + rp.craftId" x-text="rp.craftName" target="_blank"></a></h3>
+              <div class="comment-meta">
+                <span>by <a :href="'/pages/profile.html?user=' + encodeURIComponent(rp.craftAuthor)" x-text="rp.craftAuthor"></a></span>
+                <span>· reported by <a :href="'/pages/profile.html?user=' + encodeURIComponent(rp.reporter)" x-text="rp.reporter"></a></span>
+                <span x-text="'· ' + crafts.date(rp.createdAt)"></span>
+              </div>
+              <span class="reason" x-text="rp.reasonLabel"></span>
+              <blockquote x-show="rp.note" x-text="rp.note"></blockquote>
+
+              <template x-if="rp.status === 'OPEN'">
+                <div>
+                  <textarea x-model="rp.adminNoteDraft" rows="2" maxlength="1000"
+                            placeholder="Note to the people involved (optional), e.g. which rule was broken"
+                            :aria-label="'Note about the report on ' + rp.craftName"></textarea>
+                  <div class="report-actions">
+                    <button type="button" class="secondary outline" :disabled="rp.busy" @click="decide(rp, 'dismiss')">Dismiss report</button>
+                    <button type="button" class="outline danger" :disabled="rp.busy" @click="decide(rp, 'remove-craft')">Remove craft</button>
+                    <button type="button" class="outline danger" :disabled="rp.busy || rp.craftAuthorId === me.id"
+                            @click="decide(rp, 'suspend-author')">Suspend author</button>
+                  </div>
+                </div>
+              </template>
+              <template x-if="rp.status === 'CLOSED'">
+                <p class="field-help" x-text="decisions[rp.resolution] + ' by ' + rp.reviewedBy + ', ' + crafts.date(rp.reviewedAt)
+                                              + (rp.adminNote ? ' — “' + rp.adminNote + '”' : '')"></p>
+              </template>
+            </article>
+          </template>
+          <nav class="pager" x-show="reports.totalPages > 1">
+            <button type="button" class="secondary outline" :disabled="reports.page === 0" @click="loadReports(reportStatus, reports.page - 1)">Previous</button>
+            <span x-text="(reports.page + 1) + ' / ' + reports.totalPages"></span>
+            <button type="button" class="secondary outline" :disabled="reports.page + 1 >= reports.totalPages" @click="loadReports(reportStatus, reports.page + 1)">Next</button>
           </nav>
         </section>
 
@@ -132,18 +180,22 @@
       return {
         state: "loading", tab: "users", error: "", me: null,
         stats: {}, users: { ...empty }, removed: { ...empty }, comments: { ...empty }, userQuery: "",
+        reports: { ...empty }, reportStatus: "OPEN", openReports: 0,
+        decisions: { DISMISSED: "Dismissed", CRAFT_REMOVED: "Craft removed", USER_SUSPENDED: "Author suspended" },
 
         async init() {
           this.me = await window.currentUser;
           if (!this.me || this.me.role !== "ADMIN") { this.state = "denied"; return; }
           await this.loadStats();
           await this.loadUsers(0);
+          await this.loadOpenCount();
           this.state = "done";
         },
 
         async show(tab) {
           this.tab = tab;
           this.error = "";
+          if (tab === "reports") await this.loadReports("OPEN");
           if (tab === "crafts") this.removed = await this.page("/admin/crafts/removed?page=0");
           if (tab === "comments") this.comments = await this.page("/admin/comments?page=0");
         },
@@ -175,6 +227,36 @@
           if (!r.ok) { this.error = (r.body && r.body.detail) || "The change could not be saved."; return; }
           this.error = "";
           this.users.items = this.users.items.map((x) => (x.id === r.body.id ? r.body : x));
+        },
+
+        // ---- reports (#48) ----
+        async loadOpenCount() {
+          const r = await api.get("/admin/reports/open-count");
+          if (r.ok) this.openReports = r.body.count;
+        },
+        async loadReports(status, page = 0) {
+          this.reportStatus = status;
+          const data = await this.page(`/admin/reports?status=${status}&page=${page}`);
+          // adminNoteDraft / busy are page-only fields, not sent to the server as they are.
+          data.items = data.items.map((x) => ({ ...x, adminNoteDraft: "", busy: false }));
+          this.reports = data;
+        },
+        async decide(rp, action) {
+          const questions = {
+            "dismiss": `Dismiss this report? "${rp.craftName}" stays on the site.`,
+            "remove-craft": `Remove "${rp.craftName}"? ${rp.craftAuthor} will get a notification. You can restore it later under "Removed crafts".`,
+            "suspend-author": `Suspend ${rp.craftAuthor}? They will be logged out and cannot log in. The craft stays.`,
+          };
+          if (!confirm(questions[action])) return;
+          rp.busy = true;
+          const r = await api.post(`/admin/reports/${rp.id}/${action}`, { adminNote: rp.adminNoteDraft });
+          rp.busy = false;
+          if (!r.ok) { this.error = (r.body && r.body.detail) || "The decision could not be saved."; return; }
+          this.error = "";
+          // Removing a craft closes its other open reports too, so reload the list instead of patching one row.
+          await this.loadReports("OPEN", this.reports.page);
+          await this.loadOpenCount();
+          await this.loadStats();
         },
 
         async restore(c) {
