@@ -186,9 +186,17 @@
           </aside>
         </div>
 
-        <!-- #45: comments, oldest first. Guests read; logged-in users write. -->
+        <!-- Two tabs: comments (#45) and stories (V11). Guests read; logged-in users write.
+             role="tablist" etc. let screen readers announce them as tabs. -->
         <section class="comments">
-          <h2>Comments <span class="fav-count" x-show="comments.length" x-text="comments.length"></span></h2>
+          <div class="tabs" role="tablist">
+            <button type="button" role="tab" :aria-selected="tab === 'comments'" @click="openTab('comments')">
+              Comments <span class="fav-count" x-show="comments.length" x-text="comments.length"></span></button>
+            <button type="button" role="tab" :aria-selected="tab === 'stories'" @click="openTab('stories')">
+              Stories <span class="fav-count" x-show="stories.length" x-text="stories.length"></span></button>
+          </div>
+
+          <div role="tabpanel" x-show="tab === 'comments'">
           <p class="field-help" x-show="!comments.length">No comments yet. Share what you know about this craft.</p>
           <ul class="comment-list">
             <template x-for="cm in comments" :key="cm.id">
@@ -210,6 +218,51 @@
             </form>
           </template>
           <p x-show="!user"><a href="/pages/login.html">Log in</a> to write a comment.</p>
+          </div>
+
+          <!-- Stories: the creator's stories first (with a badge), then the others, oldest first -->
+          <div role="tabpanel" x-show="tab === 'stories'">
+            <p class="field-help" x-show="!stories.length">No stories yet. Do you have a memory or a story about this craft?</p>
+            <ul class="story-list">
+              <template x-for="st in stories" :key="st.id">
+                <li :class="{ creator: st.byCreator }">
+                  <template x-if="editingStory && editingStory.id === st.id">
+                    <form class="comment-form" @submit.prevent="saveStoryEdit()">
+                      <input type="text" x-model="editingStory.title" maxlength="120" placeholder="Title (optional)" aria-label="Story title">
+                      <textarea x-model="editingStory.body" rows="6" maxlength="10000" aria-label="Your story"></textarea>
+                      <small class="field-error" x-show="storyError" x-text="storyError"></small>
+                      <div class="row-actions">
+                        <button type="submit" :aria-busy="posting" :disabled="posting || !editingStory.body.trim()">Save</button>
+                        <button type="button" class="secondary outline" @click="editingStory = null">Cancel</button>
+                      </div>
+                    </form>
+                  </template>
+                  <template x-if="!editingStory || editingStory.id !== st.id">
+                    <div>
+                      <h3 x-show="st.title" x-text="st.title"></h3>
+                      <div class="comment-meta">
+                        <a :href="'/pages/profile.html?user=' + encodeURIComponent(st.author)" x-text="st.author"></a>
+                        <span class="badge" x-show="st.byCreator">Added this craft</span>
+                        <span x-text="crafts.date(st.createdAt)"></span>
+                        <button type="button" class="link-btn" x-show="user && user.id === st.authorId" @click="startStoryEdit(st)">Edit</button>
+                        <button type="button" class="link-btn" x-show="canDeleteComment(st)" @click="deleteStory(st)">Delete</button>
+                      </div>
+                      <p class="story-body" x-text="st.body"></p>
+                    </div>
+                  </template>
+                </li>
+              </template>
+            </ul>
+            <template x-if="user">
+              <form class="comment-form" @submit.prevent="addStory()">
+                <input type="text" x-model="newStory.title" maxlength="120" placeholder="Title (optional), e.g. My grandmother's loom" aria-label="Story title">
+                <textarea x-model="newStory.body" rows="5" maxlength="10000" placeholder="Tell your story about this craft…" aria-label="Your story"></textarea>
+                <small class="field-error" x-show="storyError && !editingStory" x-text="storyError"></small>
+                <button type="submit" :aria-busy="posting" :disabled="posting || !newStory.body.trim()">Share story</button>
+              </form>
+            </template>
+            <p x-show="!user"><a href="/pages/login.html">Log in</a> to share a story.</p>
+          </div>
         </section>
       </div>
     </template>
@@ -227,6 +280,9 @@
         fav: { count: 0, favorite: false, busy: false },
         comparing: false,
         comments: [], newComment: "", posting: false, commentError: "",
+        // Stories tab (V11). #stories in the URL opens it (e.g. the link after adding a craft).
+        tab: window.location.hash === "#stories" ? "stories" : "comments",
+        stories: [], newStory: { title: "", body: "" }, editingStory: null, storyError: "",
         removeError: "",
         active: 0,   // which photo is shown large
         async load() {
@@ -245,6 +301,8 @@
             if (f.ok) Object.assign(this.fav, f.body);
             const cm = await api.get(`/crafts/${this.c.id}/comments`);
             if (cm.ok) this.comments = cm.body;
+            const st = await api.get(`/crafts/${this.c.id}/stories`);
+            if (st.ok) this.stories = st.body;
             this.state = "done";
             if (r.body.locations.length) this.$nextTick(() => this.drawMap());
             document.title = `${r.body.name} · Indigenous Crafts Platform`;
@@ -282,6 +340,44 @@
           if (!confirm("Delete this comment?")) return;
           const r = await api.del(`/comments/${cm.id}`);
           if (r.status === 204) this.comments = this.comments.filter((x) => x.id !== cm.id);
+        },
+        openTab(name) {
+          this.tab = name;
+          // Keep the tab in the URL, so a reload or a shared link opens the same tab.
+          history.replaceState(null, "", name === "stories" ? "#stories" : window.location.pathname + window.location.search);
+        },
+        async addStory() {
+          this.posting = true;
+          this.storyError = "";
+          const r = await api.post(`/crafts/${this.c.id}/stories`, this.newStory);
+          this.posting = false;
+          if (r.status === 201) {
+            // The list order is "creator first": reload it instead of guessing where the new one goes.
+            const st = await api.get(`/crafts/${this.c.id}/stories`);
+            if (st.ok) this.stories = st.body;
+            this.newStory = { title: "", body: "" };
+          } else if (r.status === 401) window.location.href = "/pages/login.html";
+          else this.storyError = (r.body && r.body.detail) || "The story could not be shared. Try again.";
+        },
+        startStoryEdit(st) {
+          this.storyError = "";
+          this.editingStory = { id: st.id, title: st.title || "", body: st.body };
+        },
+        async saveStoryEdit() {
+          this.posting = true;
+          this.storyError = "";
+          const e = this.editingStory;
+          const r = await api.put(`/stories/${e.id}`, { title: e.title, body: e.body });
+          this.posting = false;
+          if (r.ok) {
+            this.stories = this.stories.map((x) => (x.id === e.id ? r.body : x));
+            this.editingStory = null;
+          } else this.storyError = (r.body && r.body.detail) || "The story could not be saved. Try again.";
+        },
+        async deleteStory(st) {
+          if (!confirm("Delete this story?")) return;
+          const r = await api.del(`/stories/${st.id}`);
+          if (r.status === 204) this.stories = this.stories.filter((x) => x.id !== st.id);
         },
         async toggleFavorite() {
           if (!this.user) { window.location.href = "/pages/login.html"; return; }

@@ -260,6 +260,16 @@
           <label>History
             <textarea x-model="f.history" rows="3" placeholder="How the craft developed, who practiced it, how it reached the present day…"></textarea>
           </label>
+
+          <!-- V11: the creator's own story. Saved as the first story in the craft page's "Stories" tab;
+               other users add theirs there. -->
+          <div class="story-box">
+            <p class="box-title">Your story <span class="optional">(optional)</span></p>
+            <small class="field-help">Why did you add this craft? How did you meet it, who taught you, what does it mean to you?
+              It appears first in the craft's Stories tab; other people can add their own stories there.</small>
+            <input type="text" x-model="f.story.title" maxlength="120" placeholder="Title (optional), e.g. My grandmother's loom" aria-label="Story title">
+            <textarea x-model="f.story.body" rows="5" maxlength="10000" placeholder="Tell your story…" aria-label="Your story"></textarea>
+          </div>
         </section>
 
         <!-- 4. Production -->
