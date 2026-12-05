@@ -889,3 +889,24 @@ a.avatar:hover { background: #D9DFF0; }
 .part-list h3 { margin: 0 0 0.35rem; font-size: 1.05rem; }
 .part-list .part-size { color: var(--pico-muted-color); font-size: 0.92rem; }
 .part-list p { margin: 0.35rem 0 0; }
+
+/* comments / stories tabs (V11) */
+.tabs { display: flex; gap: 0.25rem; margin-bottom: 1rem; border-bottom: 1px solid var(--line); }
+.tabs button {
+  width: auto; margin: 0 0 -1px; padding: 0.5rem 1rem;
+  border: 0; border-bottom: 3px solid transparent; border-radius: 0;
+  background: none; color: var(--pico-muted-color); font-weight: 600;
+}
+.tabs button[aria-selected="true"] { border-bottom-color: var(--indigo); color: var(--indigo); }
+.tabs button:focus-visible { box-shadow: 0 0 0 2px rgba(74, 90, 140, 0.3); }
+.story-list { padding: 0; list-style: none; }
+.story-list li { margin: 0 0 0.75rem; padding: 0.75rem 1rem; border: 1px solid var(--line); border-radius: 6px; list-style: none; background: #fff; }
+.story-list li.creator { border-left: 3px solid var(--weld); }
+.story-list h3 { margin: 0 0 0.25rem; font-size: 1.05rem; }
+.story-body { margin: 0.4rem 0 0; white-space: pre-line; }   /* keep the writer's paragraphs */
+.row-actions { display: flex; gap: 0.5rem; }
+.row-actions button { width: auto; }
+.story-box { margin: 1.25rem 0 0; padding: 1rem 1.25rem; border: 1px solid var(--pico-muted-border-color); border-left: 3px solid var(--weld); border-radius: 6px; }
+.story-box input, .story-box textarea { margin-top: 0.5rem; }
+/* Edit + Delete side by side at the right: only the first button is pushed right. */
+.comment-meta .link-btn + .link-btn { margin-left: 0; }

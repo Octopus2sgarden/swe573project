@@ -84,7 +84,9 @@ function craftForm() {
       videos: [],          // video links (#56): { url, title }
       locations: [],       // places on the map (#39): { locationId?, name, country, region, latitude, longitude, role, note }
       parts: [],           // parts of the craft (V10), see newPart()
+      story: { title: "", body: "" },   // the creator's story (V11)
     },
+    story: { id: null, title: "", body: "" },   // the saved story in edit mode, to see what changed
     knownPlaces: [],       // places already on the map, so two crafts at one museum share it
     placeQuery: "", placeResults: [], placeSearching: false, placeError: "",
     draft: null,           // the place being added: set by a search result or a click on the map
@@ -191,6 +193,14 @@ function craftForm() {
         }
         return part;
       });
+
+      // The creator's story (V11): the first story written by the craft's creator, if any.
+      const st = await api.get(`/crafts/${encodeURIComponent(this.editId)}/stories`);
+      const mine = st.ok ? st.body.find((x) => x.byCreator && x.authorId === user.id) : null;
+      if (mine) {
+        this.story = { id: mine.id, title: mine.title || "", body: mine.body };
+        this.f.story = { title: mine.title || "", body: mine.body };
+      }
 
       this.photos = c.images.map((img) => ({ id: img.id, url: img.url, caption: text(img.caption),
                                              credit: text(img.credit), saved: true }));
@@ -435,6 +445,19 @@ function craftForm() {
       this.progress = "";
       return failed;
     },
+    // ---- the creator's story (V11): sent after the craft is saved, because it needs the craft id ----
+    // New text -> POST; changed -> PUT; emptied -> DELETE; unchanged -> nothing.
+    async saveStory(craftId) {
+      const title = this.f.story.title.trim();
+      const body = this.f.story.body.trim();
+      const old = this.story;
+      let r = null;
+      if (!old.id && body) r = await api.post(`/crafts/${craftId}/stories`, { title, body });
+      else if (old.id && !body) r = await api.del(`/stories/${old.id}`);
+      else if (old.id && (title !== old.title || body !== old.body)) r = await api.put(`/stories/${old.id}`, { title, body });
+      return !r || r.ok ? [] : [`your story: ${(r.body && r.body.detail) || "could not be saved"}`];
+    },
+
     photosChanged() { return this.removedPhotoIds.length > 0 || this.photos.some((ph) => !ph.saved); },
 
     // ---- completeness and required fields ----
@@ -541,22 +564,21 @@ function craftForm() {
 
       if (r.status === 201 || r.status === 204) {
         const id = this.editId || r.body.id;
-        if (this.photosChanged()) {
-          this.saving = true;
-          let failed;
-          try {
-            failed = await this.uploadPhotos(id);
-          } catch (e) {
-            failed = ["photos: " + e.message];
-          }
-          this.saving = false;
-          if (failed.length) {
-            // The craft is saved; say which photos did not make it instead of silently dropping them.
-            this.error = "The craft was saved, but some photos could not be updated: " + failed.join("; ");
-            this.progress = "";
-            setTimeout(() => { window.location.href = "/pages/craft.html?id=" + id; }, 6000);
-            return;
-          }
+        this.saving = true;
+        let failed = [];
+        try {
+          failed = await this.saveStory(id);
+          if (this.photosChanged()) failed.push(...await this.uploadPhotos(id));
+        } catch (e) {
+          failed.push(e.message);
+        }
+        this.saving = false;
+        if (failed.length) {
+          // The craft is saved; say what did not make it instead of silently dropping it.
+          this.error = "The craft was saved, but not everything could be updated: " + failed.join("; ");
+          this.progress = "";
+          setTimeout(() => { window.location.href = "/pages/craft.html?id=" + id; }, 6000);
+          return;
         }
         window.location.href = "/pages/craft.html?id=" + id;
       } else if (r.status === 401) {
