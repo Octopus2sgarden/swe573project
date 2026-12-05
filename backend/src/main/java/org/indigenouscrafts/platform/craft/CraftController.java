@@ -1,5 +1,7 @@
 package org.indigenouscrafts.platform.craft;
 
+import org.indigenouscrafts.platform.activity.ActivityLog;
+import org.indigenouscrafts.platform.activity.ActivityLogService;
 import org.indigenouscrafts.platform.follow.FollowService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -37,9 +39,11 @@ import jakarta.validation.Valid;
 public class CraftController {
 
     private final CraftService craftService;
+    private final ActivityLogService activityLog;
     private final FollowService followService;
 
-    public CraftController(CraftService craftService, FollowService followService) {
+    public CraftController(CraftService craftService, FollowService followService, ActivityLogService activityLog) {
+        this.activityLog = activityLog;
         this.followService = followService;
         this.craftService = craftService;
     }
@@ -78,6 +82,7 @@ public class CraftController {
                                                     @AuthenticationPrincipal Jwt jwt) {
         Long id = craftService.create(request, Long.valueOf(jwt.getSubject()));
         followService.tellFollowersAboutNewCraft(id);   // #59: the author's followers get a notification
+        activityLog.log(Long.valueOf(jwt.getSubject()), ActivityLog.Action.CRAFT_CREATED, "CRAFT", id);   // #64
         return ResponseEntity.created(URI.create("/api/crafts/" + id)).body(Map.of("id", id));
     }
 
@@ -136,6 +141,7 @@ public class CraftController {
     public ResponseEntity<Void> update(@PathVariable Long id, @Valid @RequestBody CreateCraftRequest request,
                                        @AuthenticationPrincipal Jwt jwt) {
         craftService.update(id, request, Long.valueOf(jwt.getSubject()));
+        activityLog.log(Long.valueOf(jwt.getSubject()), ActivityLog.Action.CRAFT_UPDATED, "CRAFT", id);
         return ResponseEntity.noContent().build();
     }
 
@@ -143,6 +149,7 @@ public class CraftController {
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@PathVariable Long id, @AuthenticationPrincipal Jwt jwt) {
         craftService.remove(id, Long.valueOf(jwt.getSubject()), CurrentUserConverter.isAdmin());
+        activityLog.log(Long.valueOf(jwt.getSubject()), ActivityLog.Action.CRAFT_REMOVED, "CRAFT", id);
         return ResponseEntity.noContent().build();
     }
 }

@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya:wght@500;700&family=Alegreya+Sans:ital,wght@0,400;0,600;1,400&display=swap">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css">
-  <link rel="stylesheet" href="/css/style.css?v=7">
+  <link rel="stylesheet" href="/css/style.css?v=8">
   <script src="/js/config.js"></script>
   <script src="/js/api.js"></script>
   <script src="/js/crafts.js"></script>
@@ -40,6 +40,7 @@
 
         <div class="profile-tabs">
           <button type="button" :aria-pressed="tab === 'users'" @click="show('users')">Users</button>
+          <button type="button" :aria-pressed="tab === 'activity'" @click="show('activity')">Activity</button>
           <button type="button" :aria-pressed="tab === 'reports'" @click="show('reports')">
             Reports<span class="tab-count" x-show="openReports > 0" x-text="openReports"></span></button>
           <button type="button" :aria-pressed="tab === 'crafts'" @click="show('crafts')">Removed crafts</button>
@@ -89,6 +90,70 @@
 
         <!-- Reports (#48): open ones first come, first served; each decision closes the report
              and notifies the people involved (V12). -->
+        <!-- Activity (#64): what users did in the chosen period, from activity_log (V14).
+             Crafts per day answers FR-8.2; failed logins help to notice password guessing. -->
+        <section x-show="tab === 'activity'">
+          <div class="profile-tabs">
+            <template x-for="d in [7, 30, 90]" :key="d">
+              <button type="button" :aria-pressed="activity.days === d" @click="loadActivity(d)" x-text="'Last ' + d + ' days'"></button>
+            </template>
+          </div>
+          <template x-if="activity.craftsPerDay">
+            <div>
+              <div class="stat-grid activity-stats">
+                <article class="stat"><span>Crafts added</span><strong x-text="activity.crafts"></strong></article>
+                <article class="stat"><span>Logins</span><strong x-text="actionCount('LOGIN')"></strong></article>
+                <article class="stat"><span>New users</span><strong x-text="actionCount('REGISTERED')"></strong></article>
+                <article class="stat" :class="{ warn: actionCount('LOGIN_FAILED') > 0 }"><span>Failed logins</span><strong x-text="actionCount('LOGIN_FAILED')"></strong></article>
+              </div>
+
+              <h3>Crafts added per day</h3>
+              <div class="day-bars" role="img" :aria-label="activity.crafts + ' crafts added in the last ' + activity.days + ' days'">
+                <template x-for="b in dayBars()" :key="b.day">
+                  <div class="day-bar" :title="b.day + ': ' + b.count + (b.count === 1 ? ' craft' : ' crafts')">
+                    <span :style="'height:' + b.height + '%'"></span>
+                  </div>
+                </template>
+              </div>
+              <div class="day-axis"><span x-text="dayBars()[0]?.day"></span><span>today</span></div>
+
+              <div class="grid activity-lists">
+                <div>
+                  <h3>Actions</h3>
+                  <p class="empty" x-show="!activity.actions.length">Nothing yet in this period.</p>
+                  <table x-show="activity.actions.length">
+                    <tbody>
+                      <template x-for="a in activity.actions" :key="a.name">
+                        <tr><td x-text="actionLabels[a.name] || a.name"></td><td class="num" x-text="a.count"></td></tr>
+                      </template>
+                    </tbody>
+                  </table>
+                </div>
+                <div>
+                  <h3>Latest activity</h3>
+                  <table>
+                    <tbody>
+                      <template x-for="(r, i) in activity.recent" :key="i">
+                        <tr>
+                          <td>
+                            <a x-show="r.username" :href="'/pages/profile.html?user=' + encodeURIComponent(r.username)" x-text="r.username"></a>
+                            <span x-show="!r.username" class="muted">unknown</span>
+                          </td>
+                          <td>
+                            <a x-show="r.targetType === 'CRAFT'" :href="'/pages/craft.html?id=' + r.targetId" x-text="actionLabels[r.action] || r.action"></a>
+                            <span x-show="r.targetType !== 'CRAFT'" x-text="actionLabels[r.action] || r.action"></span>
+                          </td>
+                          <td class="muted" x-text="new Date(r.at).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' })"></td>
+                        </tr>
+                      </template>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </template>
+        </section>
+
         <section x-show="tab === 'reports'">
           <div class="profile-tabs">
             <button type="button" :aria-pressed="reportStatus === 'OPEN'" @click="loadReports('OPEN')">Open</button>
@@ -181,6 +246,11 @@
         state: "loading", tab: "users", error: "", me: null,
         stats: {}, users: { ...empty }, removed: { ...empty }, comments: { ...empty }, userQuery: "",
         reports: { ...empty }, reportStatus: "OPEN", openReports: 0,
+        activity: { days: 30 },   // #64
+        actionLabels: { REGISTERED: "Registered", LOGIN: "Logged in", LOGIN_FAILED: "Failed login",
+                        CRAFT_CREATED: "Added a craft", CRAFT_UPDATED: "Edited a craft", CRAFT_REMOVED: "Removed a craft",
+                        PHOTO_ADDED: "Added a photo", COMMENT_ADDED: "Commented", STORY_ADDED: "Shared a story",
+                        FAVORITE_ADDED: "Saved a favorite", USER_FOLLOWED: "Followed a user", REPORT_SENT: "Reported a craft" },
         decisions: { DISMISSED: "Dismissed", CRAFT_REMOVED: "Craft removed", USER_SUSPENDED: "Author suspended" },
 
         async init() {
@@ -195,6 +265,7 @@
         async show(tab) {
           this.tab = tab;
           this.error = "";
+          if (tab === "activity") await this.loadActivity(this.activity.days);
           if (tab === "reports") await this.loadReports("OPEN");
           if (tab === "crafts") this.removed = await this.page("/admin/crafts/removed?page=0");
           if (tab === "comments") this.comments = await this.page("/admin/comments?page=0");
@@ -227,6 +298,32 @@
           if (!r.ok) { this.error = (r.body && r.body.detail) || "The change could not be saved."; return; }
           this.error = "";
           this.users.items = this.users.items.map((x) => (x.id === r.body.id ? r.body : x));
+        },
+
+        // ---- activity (#64) ----
+        async loadActivity(days) {
+          const r = await api.get(`/admin/activity?days=${days}`);
+          if (r.ok) this.activity = r.body;
+          else this.error = "The activity could not be loaded.";
+        },
+        actionCount(name) {
+          const a = (this.activity.actions || []).find((x) => x.name === name);
+          return a ? a.count : 0;
+        },
+        // One bar per day, also for days without crafts (the server only sends days that have some).
+        dayBars() {
+          if (!this.activity.craftsPerDay) return [];
+          const counts = Object.fromEntries(this.activity.craftsPerDay.map((d) => [d.day, d.count]));
+          const max = Math.max(1, ...this.activity.craftsPerDay.map((d) => d.count));
+          const bars = [];
+          for (let i = this.activity.days - 1; i >= 0; i--) {
+            const date = new Date(Date.now() - i * 86400000);
+            // "YYYY-MM-DD" in Istanbul time, the same as the server's day
+            const day = date.toLocaleDateString("sv-SE", { timeZone: "Europe/Istanbul" });
+            const count = counts[day] || 0;
+            bars.push({ day, count, height: count ? Math.max(4, (count / max) * 100) : 0 });
+          }
+          return bars;
         },
 
         // ---- reports (#48) ----

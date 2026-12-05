@@ -1,5 +1,7 @@
 package org.indigenouscrafts.platform.auth;
 
+import org.indigenouscrafts.platform.activity.ActivityLog;
+import org.indigenouscrafts.platform.activity.ActivityLogService;
 import jakarta.validation.Valid;
 import org.indigenouscrafts.platform.auth.dto.LoginRequest;
 import org.indigenouscrafts.platform.auth.dto.RegisterRequest;
@@ -32,15 +34,17 @@ public class AuthController {
 
     private final RegistrationService registrationService;
     private final LoginService loginService;
+    private final ActivityLogService activityLog;   // #64
     private final UserService userService;
     // true on the HTTPS server (COOKIE_SECURE=true), false locally on plain http.
     private final boolean cookieSecure;
 
     public AuthController(RegistrationService registrationService, LoginService loginService,
-                          UserService userService,
+                          UserService userService, ActivityLogService activityLog,
                           @Value("${app.cookie.secure}") boolean cookieSecure) {
         this.registrationService = registrationService;
         this.loginService = loginService;
+        this.activityLog = activityLog;
         this.userService = userService;
         this.cookieSecure = cookieSecure;
         
@@ -50,6 +54,7 @@ public class AuthController {
     @ResponseStatus(HttpStatus.CREATED)
     public UserResponse register(@Valid @RequestBody RegisterRequest request) {
         AppUser user = registrationService.register(request);
+        activityLog.log(user.getId(), ActivityLog.Action.REGISTERED, "USER", user.getId());   // #64
         return UserResponse.from(user);
     }
 
