@@ -60,6 +60,7 @@ Same way of working as in the MVP sprint: Claude wrote the first version, I deci
 | Profile photo (#101), following users (#102) | High | Claude first built "follow crafts" by mistake; I noticed it in review and it was rebuilt as following users. CI unit tests (ProfileServiceTest, FollowServiceTest) |
 | Activity log and admin Activity tab (#103) | High | CI unit tests (ActivityLogServiceTest), checked the tab in the browser |
 | Map and compare bug fixes (#104) | High | Checked in the browser |
+| User and comment reports (V15, 6 Dec) | High | My decisions: same reasons as craft reports, reuse the existing block-user action. CI unit tests (UserReportServiceTest); tried reporting, admin review and the notification in the browser |
 | Milestone Review (#105), deployment guide and README (#106), deliverables list | High (drafts) | Drafts by Claude; I reviewed them before merging |
 
 ## Note from the AI assistant (Claude)
