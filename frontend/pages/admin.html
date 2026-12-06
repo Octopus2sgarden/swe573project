@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya:wght@500;700&family=Alegreya+Sans:ital,wght@0,400;0,600;1,400&display=swap">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css">
-  <link rel="stylesheet" href="/css/style.css?v=8">
+  <link rel="stylesheet" href="/css/style.css?v=9">
   <script src="/js/config.js"></script>
   <script src="/js/api.js"></script>
   <script src="/js/crafts.js"></script>
@@ -42,7 +42,7 @@
           <button type="button" :aria-pressed="tab === 'users'" @click="show('users')">Users</button>
           <button type="button" :aria-pressed="tab === 'activity'" @click="show('activity')">Activity</button>
           <button type="button" :aria-pressed="tab === 'reports'" @click="show('reports')">
-            Reports<span class="tab-count" x-show="openReports > 0" x-text="openReports"></span></button>
+            Reports<span class="tab-count" x-show="openReports + openUserReports > 0" x-text="openReports + openUserReports"></span></button>
           <button type="button" :aria-pressed="tab === 'crafts'" @click="show('crafts')">Removed crafts</button>
           <button type="button" :aria-pressed="tab === 'comments'" @click="show('comments')">Comments</button>
         </div>
@@ -155,10 +155,18 @@
         </section>
 
         <section x-show="tab === 'reports'">
+          <!-- V15: craft reports (craft_report) and user/comment reports (user_report) are two lists -->
           <div class="profile-tabs">
-            <button type="button" :aria-pressed="reportStatus === 'OPEN'" @click="loadReports('OPEN')">Open</button>
-            <button type="button" :aria-pressed="reportStatus === 'CLOSED'" @click="loadReports('CLOSED')">Reviewed</button>
+            <button type="button" :aria-pressed="reportKind === 'craft'" @click="setReportKind('craft')">
+              Crafts<span class="tab-count" x-show="openReports > 0" x-text="openReports"></span></button>
+            <button type="button" :aria-pressed="reportKind === 'user'" @click="setReportKind('user')">
+              Users &amp; comments<span class="tab-count" x-show="openUserReports > 0" x-text="openUserReports"></span></button>
           </div>
+          <div class="profile-tabs">
+            <button type="button" :aria-pressed="reportStatus === 'OPEN'" @click="setReportStatus('OPEN')">Open</button>
+            <button type="button" :aria-pressed="reportStatus === 'CLOSED'" @click="setReportStatus('CLOSED')">Reviewed</button>
+          </div>
+          <div x-show="reportKind === 'craft'">
           <p class="empty" x-show="!reports.items.length"
              x-text="reportStatus === 'OPEN' ? 'No open reports. 🎉' : 'No reviewed reports yet.'"></p>
           <template x-for="rp in reports.items" :key="rp.id">
@@ -196,6 +204,56 @@
             <span x-text="(reports.page + 1) + ' / ' + reports.totalPages"></span>
             <button type="button" class="secondary outline" :disabled="reports.page + 1 >= reports.totalPages" @click="loadReports(reportStatus, reports.page + 1)">Next</button>
           </nav>
+          </div>
+
+          <!-- V15: reports about users and comments. Decisions: dismiss, remove the comment, suspend (block) the user. -->
+          <div x-show="reportKind === 'user'">
+          <p class="empty" x-show="!userReports.items.length"
+             x-text="reportStatus === 'OPEN' ? 'No open reports. 🎉' : 'No reviewed reports yet.'"></p>
+          <template x-for="rp in userReports.items" :key="rp.id">
+            <article class="report-card" :class="{ closed: rp.status === 'CLOSED' }">
+              <h3><span class="kind" x-text="rp.targetType === 'USER' ? 'User' : 'Comment by'"></span><a
+                  :href="'/pages/profile.html?user=' + encodeURIComponent(rp.reportedUser)" x-text="rp.reportedUser" target="_blank"></a></h3>
+              <template x-if="rp.targetType === 'COMMENT'">
+                <div>
+                  <blockquote x-text="rp.commentBody"></blockquote>
+                  <p class="field-help">on <a :href="'/pages/craft.html?id=' + rp.craftId" x-text="rp.craftName" target="_blank"></a>
+                    <span x-show="rp.commentRemoved">· the comment is already removed</span></p>
+                </div>
+              </template>
+              <div class="comment-meta">
+                <span>reported by <a :href="'/pages/profile.html?user=' + encodeURIComponent(rp.reporter)" x-text="rp.reporter"></a></span>
+                <span x-text="'· ' + crafts.date(rp.createdAt)"></span>
+              </div>
+              <span class="reason" x-text="rp.reasonLabel"></span>
+              <blockquote x-show="rp.note" x-text="rp.note"></blockquote>
+
+              <template x-if="rp.status === 'OPEN'">
+                <div>
+                  <textarea x-model="rp.adminNoteDraft" rows="2" maxlength="1000"
+                            placeholder="Note to the people involved (optional), e.g. which rule was broken"
+                            :aria-label="'Note about the report on ' + rp.reportedUser"></textarea>
+                  <div class="report-actions">
+                    <button type="button" class="secondary outline" :disabled="rp.busy" @click="decideUser(rp, 'dismiss')">Dismiss report</button>
+                    <button type="button" class="outline danger" x-show="rp.targetType === 'COMMENT'" :disabled="rp.busy"
+                            @click="decideUser(rp, 'remove-comment')">Remove comment</button>
+                    <button type="button" class="outline danger" :disabled="rp.busy || rp.reportedUserId === me.id"
+                            @click="decideUser(rp, 'suspend-user')">Suspend user</button>
+                  </div>
+                </div>
+              </template>
+              <template x-if="rp.status === 'CLOSED'">
+                <p class="field-help" x-text="userDecisions[rp.resolution] + ' by ' + rp.reviewedBy + ', ' + crafts.date(rp.reviewedAt)
+                                              + (rp.adminNote ? ' — “' + rp.adminNote + '”' : '')"></p>
+              </template>
+            </article>
+          </template>
+          <nav class="pager" x-show="userReports.totalPages > 1">
+            <button type="button" class="secondary outline" :disabled="userReports.page === 0" @click="loadUserReports(reportStatus, userReports.page - 1)">Previous</button>
+            <span x-text="(userReports.page + 1) + ' / ' + userReports.totalPages"></span>
+            <button type="button" class="secondary outline" :disabled="userReports.page + 1 >= userReports.totalPages" @click="loadUserReports(reportStatus, userReports.page + 1)">Next</button>
+          </nav>
+          </div>
         </section>
 
         <!-- 3. Removed crafts: soft delete keeps them, so they can come back -->
@@ -246,12 +304,14 @@
         state: "loading", tab: "users", error: "", me: null,
         stats: {}, users: { ...empty }, removed: { ...empty }, comments: { ...empty }, userQuery: "",
         reports: { ...empty }, reportStatus: "OPEN", openReports: 0,
+        reportKind: "craft", userReports: { ...empty }, openUserReports: 0,   // V15
         activity: { days: 30 },   // #64
         actionLabels: { REGISTERED: "Registered", LOGIN: "Logged in", LOGIN_FAILED: "Failed login",
                         CRAFT_CREATED: "Added a craft", CRAFT_UPDATED: "Edited a craft", CRAFT_REMOVED: "Removed a craft",
                         PHOTO_ADDED: "Added a photo", COMMENT_ADDED: "Commented", STORY_ADDED: "Shared a story",
-                        FAVORITE_ADDED: "Saved a favorite", USER_FOLLOWED: "Followed a user", REPORT_SENT: "Reported a craft" },
+                        FAVORITE_ADDED: "Saved a favorite", USER_FOLLOWED: "Followed a user", REPORT_SENT: "Sent a report" },
         decisions: { DISMISSED: "Dismissed", CRAFT_REMOVED: "Craft removed", USER_SUSPENDED: "Author suspended" },
+        userDecisions: { DISMISSED: "Dismissed", COMMENT_REMOVED: "Comment removed", USER_SUSPENDED: "User suspended" },
 
         async init() {
           this.me = await window.currentUser;
@@ -266,7 +326,7 @@
           this.tab = tab;
           this.error = "";
           if (tab === "activity") await this.loadActivity(this.activity.days);
-          if (tab === "reports") await this.loadReports("OPEN");
+          if (tab === "reports") await this.setReportStatus("OPEN");
           if (tab === "crafts") this.removed = await this.page("/admin/crafts/removed?page=0");
           if (tab === "comments") this.comments = await this.page("/admin/comments?page=0");
         },
@@ -330,6 +390,17 @@
         async loadOpenCount() {
           const r = await api.get("/admin/reports/open-count");
           if (r.ok) this.openReports = r.body.count;
+          const u = await api.get("/admin/user-reports/open-count");   // V15
+          if (u.ok) this.openUserReports = u.body.count;
+        },
+        // V15: which list (crafts / users & comments) and which status (open / reviewed)
+        async setReportKind(kind) {
+          this.reportKind = kind;
+          await this.setReportStatus("OPEN");
+        },
+        async setReportStatus(status) {
+          if (this.reportKind === "user") await this.loadUserReports(status);
+          else await this.loadReports(status);
         },
         async loadReports(status, page = 0) {
           this.reportStatus = status;
@@ -354,6 +425,32 @@
           await this.loadReports("OPEN", this.reports.page);
           await this.loadOpenCount();
           await this.loadStats();
+        },
+
+        // ---- user & comment reports (V15) ----
+        async loadUserReports(status, page = 0) {
+          this.reportStatus = status;
+          const data = await this.page(`/admin/user-reports?status=${status}&page=${page}`);
+          data.items = data.items.map((x) => ({ ...x, adminNoteDraft: "", busy: false }));
+          this.userReports = data;
+        },
+        async decideUser(rp, action) {
+          const questions = {
+            "dismiss": `Dismiss this report? Nothing changes for ${rp.reportedUser}.`,
+            "remove-comment": `Remove this comment by ${rp.reportedUser}? They will get a notification.`,
+            "suspend-user": `Suspend ${rp.reportedUser}? They will be logged out and cannot log in (you can unblock them on the Users tab). Their crafts and comments stay.`,
+          };
+          if (!confirm(questions[action])) return;
+          rp.busy = true;
+          const r = await api.post(`/admin/user-reports/${rp.id}/${action}`, { adminNote: rp.adminNoteDraft });
+          rp.busy = false;
+          if (!r.ok) { this.error = (r.body && r.body.detail) || "The decision could not be saved."; return; }
+          this.error = "";
+          // One decision can close several reports (all on that comment / about that person): reload the list.
+          await this.loadUserReports("OPEN", this.userReports.page);
+          await this.loadOpenCount();
+          await this.loadStats();
+          if (action === "suspend-user") await this.loadUsers(this.users.page);   // the Users tab shows "suspended"
         },
 
         async restore(c) {

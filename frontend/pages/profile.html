@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya:wght@500;700&family=Alegreya+Sans:ital,wght@0,400;0,600;1,400&display=swap">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css">
-  <link rel="stylesheet" href="/css/style.css?v=8">
+  <link rel="stylesheet" href="/css/style.css?v=9">
   <script src="/js/config.js"></script>
   <script src="/js/api.js"></script>
   <script src="/js/crafts.js"></script>
@@ -61,8 +61,36 @@
                     :aria-pressed="follow.followedByMe" :disabled="follow.busy" @click="toggleFollow()"
                     x-text="follow.followedByMe ? '✓ Following' : '+ Follow'"></button>
             <button type="button" class="secondary outline small-btn" x-show="own && !editing" @click="startEdit()">Edit profile</button>
+            <!-- V15 (FR-7.8): report this person, on other people's profiles only (a guest is sent to log in) -->
+            <button type="button" class="report-link" x-show="!own && !reportDone" @click="openReport()">⚑ Report user</button>
+            <p class="field-help" x-show="reportDone" role="status">Thank you. An admin will review your report.</p>
           </div>
         </header>
+
+        <!-- V15: report dialog, the same as on the craft page (reasons from crafts.js) -->
+        <dialog class="report-dialog" x-ref="reportDialog" @close="report.error = ''">
+          <article>
+            <header><h3 x-text="'Report ' + p.username"></h3></header>
+            <form @submit.prevent="sendReport()" id="report-form">
+              <fieldset>
+                <legend>What is wrong?</legend>
+                <template x-for="r in reportReasons" :key="r.value">
+                  <label><input type="radio" name="reason" :value="r.value" x-model="report.reason"> <span x-text="r.label"></span></label>
+                </template>
+              </fieldset>
+              <label>Details <span class="optional" x-text="report.reason === 'OTHER' ? '(required)' : '(optional)'"></span>
+                <textarea x-model="report.note" rows="3" maxlength="1000"
+                          placeholder="What should the admin look at? e.g. which craft or comment"></textarea>
+              </label>
+              <small class="field-error" x-show="report.error" x-text="report.error"></small>
+            </form>
+            <footer>
+              <button type="button" class="secondary outline" @click="$refs.reportDialog.close()">Cancel</button>
+              <button type="submit" form="report-form" :aria-busy="report.busy"
+                      :disabled="report.busy || !report.reason || (report.reason === 'OTHER' && !report.note.trim())">Send report</button>
+            </footer>
+          </article>
+        </dialog>
 
         <!-- Edit form, only on your own profile -->
         <form class="profile-form" x-show="editing" @submit.prevent="save()">
@@ -117,6 +145,9 @@
         editing: false, saving: false, error: "", form: {},
         photoBusy: false, photoError: "",   // #63
         follow: { followers: 0, following: 0, followedByMe: false, busy: false },   // #59
+        reportReasons: crafts.reportReasons,   // V15: report user
+        report: { reason: "", note: "", busy: false, error: "" },
+        reportDone: false,
 
         async init() {
           const me = await window.currentUser;
@@ -180,6 +211,23 @@
           const r = this.follow.followedByMe ? await api.del(path) : await api.put(path);
           if (r.ok) Object.assign(this.follow, r.body);
           this.follow.busy = false;
+        },
+
+        // ---- V15: report user ----
+        async openReport() {
+          if (!(await window.currentUser)) { window.location.href = "/pages/login.html"; return; }
+          this.report = { reason: "", note: "", busy: false, error: "" };
+          this.$refs.reportDialog.showModal();
+        },
+        async sendReport() {
+          this.report.busy = true;
+          this.report.error = "";
+          const r = await api.post(`/users/${encodeURIComponent(this.p.username)}/reports`,
+                                   { reason: this.report.reason, note: this.report.note });
+          this.report.busy = false;
+          if (r.status === 201) { this.$refs.reportDialog.close(); this.reportDone = true; }
+          else if (r.status === 401) window.location.href = "/pages/login.html";
+          else this.report.error = (r.body && r.body.detail) || "The report could not be sent. Try again.";
         },
 
         startEdit() {

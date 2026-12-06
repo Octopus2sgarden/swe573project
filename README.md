@@ -212,3 +212,4 @@ The schema is managed by Flyway. Add a new file to `backend/src/main/resources/d
 | V12 | reports and notifications |
 | V13 | following users |
 | V14 | activity log |
+| V15 | reports about users and comments |

@@ -1,5 +1,16 @@
 // Helpers shared by the home, list and detail pages (#37).
 window.crafts = {
+  // Report reasons (#48, V15): the same list for crafts, users and comments (Seda, 5 Dec 2026).
+  // The values match Report.Reason in the backend.
+  reportReasons: [
+    { value: "INACCURATE", label: "Wrong or misleading information" },
+    { value: "CULTURAL", label: "Culturally disrespectful or sacred knowledge" },
+    { value: "INAPPROPRIATE", label: "Offensive or inappropriate" },
+    { value: "COPYRIGHT", label: "Copied text or photos without permission" },
+    { value: "SPAM", label: "Spam or advertising" },
+    { value: "OTHER", label: "Other" },
+  ],
+
   // "WIDTH" -> "Width"
   dimensionName(type) {
     return type.charAt(0) + type.slice(1).toLowerCase();

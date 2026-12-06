@@ -21,8 +21,8 @@ import jakarta.persistence.Table;
 @Table(name = "notification")
 public class Notification {
 
-    // NEW_CRAFT: someone you follow added a craft (#59, V13).
-    public enum Type { CRAFT_REMOVED, ACCOUNT_SUSPENDED, REPORT_REVIEWED, NEW_CRAFT }
+    // NEW_CRAFT: someone you follow added a craft (#59, V13). COMMENT_REMOVED: an admin removed your comment after a report (V15).
+    public enum Type { CRAFT_REMOVED, ACCOUNT_SUSPENDED, REPORT_REVIEWED, NEW_CRAFT, COMMENT_REMOVED }
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
