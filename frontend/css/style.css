@@ -930,6 +930,13 @@ a.avatar:hover { background: #D9DFF0; }
 /* report dialog on the craft page + reports tab on the admin page (V12, #48) */
 .report-link { width: auto; padding: 0; border: 0; background: none; color: var(--pico-muted-color); font-size: 0.88rem; text-decoration: underline; }
 .report-link:hover { color: var(--rose-ink); }
+/* V15: Delete / Report next to a comment, kept together on the right */
+.comment-meta .comment-actions { margin-left: auto; display: inline-flex; gap: 0.75rem; align-items: center; }
+.comment-meta .comment-actions .link-btn { margin: 0; }
+.comment-meta .comment-actions .link-btn.muted { color: var(--pico-muted-color); }
+.comment-meta .comment-actions .link-btn.muted:hover { color: var(--rose-ink); }
+.comment-meta .reported { color: var(--pico-muted-color); font-size: 0.85rem; }
+.report-card .kind { margin-right: 0.4rem; font-size: 0.82rem; color: var(--pico-muted-color); text-transform: uppercase; letter-spacing: 0.04em; }
 dialog.report-dialog article { max-width: 32rem; }
 .report-dialog fieldset label { margin-bottom: 0.4rem; }
 .report-card { margin: 0 0 1rem; padding: 1rem 1.1rem; border: 1px solid var(--line); border-left: 3px solid var(--rose-ink); border-radius: 6px; background: #fff; }

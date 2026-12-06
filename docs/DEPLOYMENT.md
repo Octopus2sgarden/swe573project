@@ -87,7 +87,7 @@ dc ps                                 # all four containers "Up"
 dc logs backend --tail 80 | grep -iE "migrat|started|error"
 ```
 
-Flyway creates the schema and the ontology terms on the first start (migrations V1–V14, list in the [README](../README.md#database-migrations)).
+Flyway creates the schema and the ontology terms on the first start (migrations V1–V15, list in the [README](../README.md#database-migrations)).
 Then open https://13-63-28-61.sslip.io – the first request waits a few seconds while Caddy gets the certificate.
 
 ### 2.4 Admin user and demo data
