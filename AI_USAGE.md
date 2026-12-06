@@ -50,6 +50,18 @@ explained why, I reviewed every file, ran it locally with Docker, tested it in t
 | API documentation (Swagger, PR #93) | High | Opened Swagger UI locally and checked the examples |
 | README, this file, milestone report | High (drafts) | Drafts by Claude; I checked every statement against the repository and corrected them |
 
+### Final sprint (2 Dec – 5 Dec 2026)
+
+Same way of working as in the MVP sprint: Claude wrote the first version, I decided, reviewed, ran, tested and merged.
+
+| Task | Reliance | How I validated / modified it |
+|---|---|---|
+| Craft parts (#98), stories (#99), craft reports and notifications (#100) | High | Instructor feedback from the 1 Dec demo. My decisions: part materials and colors come from the ontology, three admin actions, in-app notifications. CI unit tests (CraftServiceTest, StoryServiceTest, ReportServiceTest), tried in the browser |
+| Profile photo (#101), following users (#102) | High | Claude first built "follow crafts" by mistake; I noticed it in review and it was rebuilt as following users. CI unit tests (ProfileServiceTest, FollowServiceTest) |
+| Activity log and admin Activity tab (#103) | High | CI unit tests (ActivityLogServiceTest), checked the tab in the browser |
+| Map and compare bug fixes (#104) | High | Checked in the browser |
+| Milestone Review (#105), deployment guide and README (#106), deliverables list | High (drafts) | Drafts by Claude; I reviewed them before merging |
+
 ## Note from the AI assistant (Claude)
 
 *Written by Claude at Seda's request, from our project conversations.*
